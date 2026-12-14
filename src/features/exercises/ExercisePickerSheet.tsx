@@ -101,57 +101,60 @@ export function ExercisePickerSheet({
           </button>
         }
         maxHeightClass="max-h-[90dvh]"
+        disableBodyScroll
       >
-        <div className="space-y-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8E8EA0]" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search exercises..."
-              className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] pl-9 pr-3 text-sm text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus:outline-none"
-            />
-          </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-3">
+          <div className="shrink-0 space-y-2.5">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8E8EA0]" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search exercises..."
+                className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] pl-9 pr-3 text-base text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus:outline-none"
+              />
+            </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(['all', 'strength', 'calisthenics'] as const).map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategoryFilter(cat)}
-                className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold capitalize cursor-pointer transition-colors ${
-                  categoryFilter === cat
-                    ? 'bg-[#3B82F6] text-white'
-                    : 'bg-[#1B1B24] text-[#8E8EA0] hover:text-[#F4F4F7]'
-                }`}
-              >
-                {cat === 'all' ? 'All Types' : cat}
-              </button>
-            ))}
-
-            <select
-              value={muscleFilter}
-              onChange={(e) => setMuscleFilter(e.target.value as 'all' | MuscleGroup)}
-              aria-label="Filter by muscle group"
-              className="shrink-0 rounded-lg border border-white/[0.08] bg-[#1B1B24] px-2.5 py-1.5 text-xs font-semibold text-[#F4F4F7] focus:outline-none"
-            >
-              <option value="all" className="bg-[#121217]">
-                All Muscles
-              </option>
-              {MUSCLE_OPTGROUPS.map((grp) => (
-                <optgroup key={grp.label} label={grp.label} className="bg-[#121217]">
-                  {grp.muscles.map((m) => (
-                    <option key={m} value={m} className="bg-[#121217]">
-                      {MUSCLE_LABELS[m]}
-                    </option>
-                  ))}
-                </optgroup>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['all', 'strength', 'calisthenics'] as const).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategoryFilter(cat)}
+                  className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold capitalize cursor-pointer transition-colors ${
+                    categoryFilter === cat
+                      ? 'bg-[#3B82F6] text-white'
+                      : 'bg-[#1B1B24] text-[#8E8EA0] hover:text-[#F4F4F7]'
+                  }`}
+                >
+                  {cat === 'all' ? 'All Types' : cat}
+                </button>
               ))}
-            </select>
+
+              <select
+                value={muscleFilter}
+                onChange={(e) => setMuscleFilter(e.target.value as 'all' | MuscleGroup)}
+                aria-label="Filter by muscle group"
+                className="shrink-0 rounded-lg border border-white/[0.08] bg-[#1B1B24] px-2.5 py-1.5 text-xs font-semibold text-[#F4F4F7] focus:outline-none"
+              >
+                <option value="all" className="bg-[#121217]">
+                  All Muscles
+                </option>
+                {MUSCLE_OPTGROUPS.map((grp) => (
+                  <optgroup key={grp.label} label={grp.label} className="bg-[#121217]">
+                    {grp.muscles.map((m) => (
+                      <option key={m} value={m} className="bg-[#121217]">
+                        {MUSCLE_LABELS[m]}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
           </div>
 
-          <div className="max-h-[48dvh] space-y-1.5 overflow-y-auto pr-0.5">
+          <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain pr-0.5">
             {filtered.map((ex) => {
               const isSelected = selectedIds.includes(ex.id);
               return (
@@ -197,7 +200,7 @@ export function ExercisePickerSheet({
           </div>
 
           {multiSelect && (
-            <div className="pt-2">
+            <div className="shrink-0 pt-1">
               <Button
                 className="w-full"
                 disabled={selectedIds.length === 0}

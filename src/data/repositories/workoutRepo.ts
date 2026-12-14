@@ -1,6 +1,7 @@
 import { db, type TrainHeavyDB } from '../db';
 import { CURRENT_MUSCLE_TAXONOMY_VERSION } from '../seed';
 import { countWorkoutsSinceBackup, sanitizeBackupSettings } from '../../domain/backup';
+import { WARMUP_DEFAULT_RPE } from '../../domain/effort';
 import { evaluateWorkoutPRs, recomputeAllWorkoutPRs } from '../../domain/prEngine';
 import type { ExerciseHistorySession } from '../../domain/metrics';
 import type {
@@ -138,7 +139,7 @@ export const workoutRepo = {
               weightKg: null,
               reps: null,
               durationSec: null,
-              rpe: null,
+              rpe: s.setType === 'warmup' ? WARMUP_DEFAULT_RPE : null,
               completed: false,
               completedAt: null,
               prFlags: [],

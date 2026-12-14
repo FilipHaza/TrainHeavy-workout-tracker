@@ -23,22 +23,22 @@ function makeSet(overrides: Partial<WorkoutSet>): WorkoutSet {
 }
 
 describe('pairSetsWithPrevious', () => {
-  it('pairs working sets independently of warmup sets in both current and previous workouts', () => {
-    // Previous workout had 1 warmup + 3 working sets
+  it('pairs working sets independently of warmup and dropset sets', () => {
+    // Previous workout had 1 warmup + 2 working sets + 1 dropset
     const previous = [
       makeSet({ setType: 'warmup', weightKg: 40, reps: 10 }),
       makeSet({ setType: 'working', weightKg: 80, reps: 8, rpe: 8 }),
-      makeSet({ setType: 'working', weightKg: 80, reps: 8, rpe: 8.5 }),
+      makeSet({ setType: 'working', weightKg: 82.5, reps: 8, rpe: 9 }),
       makeSet({ setType: 'dropset', weightKg: 60, reps: 12 }),
     ];
 
-    // Current workout has 2 warmups + 3 working sets
+    // Current workout has 2 warmups + working 1 + dropset + working 2
     const current = [
       makeSet({ id: 'cw1', setType: 'warmup' }),
       makeSet({ id: 'cw2', setType: 'warmup' }),
       makeSet({ id: 'c1', setType: 'working' }),
+      makeSet({ id: 'cd1', setType: 'dropset' }),
       makeSet({ id: 'c2', setType: 'working' }),
-      makeSet({ id: 'c3', setType: 'failure' }),
     ];
 
     const paired = pairSetsWithPrevious(current, previous);
@@ -46,21 +46,21 @@ describe('pairSetsWithPrevious', () => {
     expect(paired[0]?.weightKg).toBe(40); // warmup 1 -> prev warmup 1
     expect(paired[1]).toBeNull(); // warmup 2 -> no second warmup in previous
     expect(paired[2]?.weightKg).toBe(80); // working 1 -> prev working 1!
-    expect(paired[3]?.rpe).toBe(8.5); // working 2 -> prev working 2!
-    expect(paired[4]?.weightKg).toBe(60); // failure 3 -> prev non-warmup 3 (dropset)!
+    expect(paired[3]?.weightKg).toBe(60); // dropset 1 -> prev dropset 1!
+    expect(paired[4]?.weightKg).toBe(82.5); // working 2 -> prev working 2 (unshifted by dropset)!
   });
 
-  it('numbers working sets sequentially ignoring warmup sets', () => {
+  it('numbers working sets sequentially ignoring warmup and dropset rows', () => {
     const sets = [
       makeSet({ setType: 'warmup' }),
       makeSet({ setType: 'warmup' }),
       makeSet({ setType: 'working' }),
-      makeSet({ setType: 'working' }),
       makeSet({ setType: 'dropset' }),
+      makeSet({ setType: 'working' }),
       makeSet({ setType: 'failure' }),
     ];
 
-    expect(sets.map((_, i) => getSetDisplayLabel(sets, i))).toEqual(['W', 'W', '1', '2', 'D', 'F']);
+    expect(sets.map((_, i) => getSetDisplayLabel(sets, i))).toEqual(['W', 'W', '1', 'D', '2', 'F']);
   });
 
   it('formats previous set labels for BW, weighted BW, assisted BW, and duration', () => {

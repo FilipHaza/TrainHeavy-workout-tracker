@@ -437,10 +437,14 @@ export function ExerciseDetailPage() {
                         effortScale,
                       );
 
+                      const isDropset = setItem.setType === 'dropset';
+
                       return (
                         <div
                           key={setItem.id}
-                          className="flex items-center justify-between text-xs tabular-nums"
+                          className={`flex items-center justify-between text-xs tabular-nums ${
+                            isDropset ? 'ml-4 border-l-2 border-[#38BDF8]/40 pl-2' : ''
+                          }`}
                         >
                           <div className="flex items-center gap-2">
                             <span

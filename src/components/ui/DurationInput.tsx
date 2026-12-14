@@ -103,7 +103,7 @@ export function DurationInput({
         disabled={disabled}
         onFocus={(e) => e.currentTarget.select()}
         onChange={handleMinChange}
-        className="w-[26px] bg-transparent text-right text-sm font-semibold text-[#F4F4F7] placeholder:text-[#555568] focus:outline-none"
+        className="w-[30px] bg-transparent text-right text-[16px] font-semibold text-[#F4F4F7] placeholder:text-[#555568] focus:outline-none"
       />
       <span className="px-0.5 text-xs font-bold text-[#8E8EA0] select-none">:</span>
       <input
@@ -117,7 +117,7 @@ export function DurationInput({
         disabled={disabled}
         onFocus={(e) => e.currentTarget.select()}
         onChange={handleSecChange}
-        className="w-[26px] bg-transparent text-left text-sm font-semibold text-[#F4F4F7] placeholder:text-[#555568] focus:outline-none"
+        className="w-[30px] bg-transparent text-left text-[16px] font-semibold text-[#F4F4F7] placeholder:text-[#555568] focus:outline-none"
       />
     </div>
   );

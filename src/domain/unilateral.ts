@@ -1,4 +1,5 @@
 import { generateId } from '../lib/id';
+import { WARMUP_DEFAULT_RPE } from './effort';
 import type { SetType, WorkoutSet } from './types';
 
 export interface SetPairGroup {
@@ -75,12 +76,14 @@ export function createUnilateralPair(defaults?: {
   weightKg?: number | null;
   reps?: number | null;
   durationSec?: number | null;
+  rpe?: number | null;
 }): [WorkoutSet, WorkoutSet] {
   const pairId = generateId();
   const setType = defaults?.setType ?? 'working';
   const weightKg = defaults?.weightKg ?? null;
   const reps = defaults?.reps ?? null;
   const durationSec = defaults?.durationSec ?? null;
+  const rpe = defaults?.rpe !== undefined ? defaults.rpe : setType === 'warmup' ? WARMUP_DEFAULT_RPE : null;
 
   return [
     {
@@ -91,7 +94,7 @@ export function createUnilateralPair(defaults?: {
       weightKg,
       reps,
       durationSec,
-      rpe: null,
+      rpe,
       completed: false,
       completedAt: null,
       prFlags: [],
@@ -104,7 +107,7 @@ export function createUnilateralPair(defaults?: {
       weightKg,
       reps,
       durationSec,
-      rpe: null,
+      rpe,
       completed: false,
       completedAt: null,
       prFlags: [],

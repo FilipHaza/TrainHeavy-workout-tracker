@@ -6,8 +6,9 @@ import { groupUnilateralSets } from './unilateral';
 /**
  * Pairs current workout sets against previous workout sets:
  * - Warmup sets pair with previous warmup sets by warmup ordinal (0, 1, ...).
- * - Non-warmup sets ('working', 'dropset', 'failure') pair with previous non-warmup sets
- *   by non-warmup ordinal (0, 1, ...), completely independent of warmup count.
+ * - Dropsets pair with previous dropsets by dropset ordinal (0, 1, ...), so inserting
+ *   indented drop sets never shifts working-set comparison.
+ * - Working sets (including legacy 'failure') pair with previous working sets by ordinal.
  * - Supports unilateral R/L pairs (matching R->R and L->L), plus bilateral <-> unilateral fallback.
  */
 export function pairSetsWithPrevious(
@@ -17,65 +18,74 @@ export function pairSetsWithPrevious(
   const hasCurrentSide = currentSets.some((s) => s.side === 'R' || s.side === 'L');
   const hasPrevSide = previousSets.some((s) => s.side === 'R' || s.side === 'L');
 
+  const isWorking = (s: WorkoutSet) => s.setType !== 'warmup' && s.setType !== 'dropset';
+
   if (!hasCurrentSide && !hasPrevSide) {
     const prevWarmups = previousSets.filter((s) => s.setType === 'warmup');
-    const prevWorkings = previousSets.filter((s) => s.setType !== 'warmup');
+    const prevDropsets = previousSets.filter((s) => s.setType === 'dropset');
+    const prevWorkings = previousSets.filter(isWorking);
 
     let warmupIdx = 0;
+    let dropsetIdx = 0;
     let workingIdx = 0;
 
     return currentSets.map((set) => {
       if (set.setType === 'warmup') {
-        const matched = prevWarmups[warmupIdx] ?? null;
-        warmupIdx += 1;
-        return matched;
+        return prevWarmups[warmupIdx++] ?? null;
       }
-      const matched = prevWorkings[workingIdx] ?? null;
-      workingIdx += 1;
-      return matched;
+      if (set.setType === 'dropset') {
+        return prevDropsets[dropsetIdx++] ?? null;
+      }
+      return prevWorkings[workingIdx++] ?? null;
     });
   }
 
   if (hasCurrentSide && hasPrevSide) {
     const prevWarmupR = previousSets.filter((s) => s.setType === 'warmup' && s.side === 'R');
     const prevWarmupL = previousSets.filter((s) => s.setType === 'warmup' && s.side === 'L');
-    const prevWorkR = previousSets.filter((s) => s.setType !== 'warmup' && s.side === 'R');
-    const prevWorkL = previousSets.filter((s) => s.setType !== 'warmup' && s.side === 'L');
+    const prevDropR = previousSets.filter((s) => s.setType === 'dropset' && s.side === 'R');
+    const prevDropL = previousSets.filter((s) => s.setType === 'dropset' && s.side === 'L');
+    const prevWorkR = previousSets.filter((s) => isWorking(s) && s.side === 'R');
+    const prevWorkL = previousSets.filter((s) => isWorking(s) && s.side === 'L');
 
     let warmupRIdx = 0;
     let warmupLIdx = 0;
+    let dropRIdx = 0;
+    let dropLIdx = 0;
     let workRIdx = 0;
     let workLIdx = 0;
 
     return currentSets.map((set) => {
       const isLeft = set.side === 'L';
       if (set.setType === 'warmup') {
-        if (isLeft) {
-          return prevWarmupL[warmupLIdx++] ?? null;
-        }
-        return prevWarmupR[warmupRIdx++] ?? null;
+        return isLeft ? (prevWarmupL[warmupLIdx++] ?? null) : (prevWarmupR[warmupRIdx++] ?? null);
       }
-      if (isLeft) {
-        return prevWorkL[workLIdx++] ?? null;
+      if (set.setType === 'dropset') {
+        return isLeft ? (prevDropL[dropLIdx++] ?? null) : (prevDropR[dropRIdx++] ?? null);
       }
-      return prevWorkR[workRIdx++] ?? null;
+      return isLeft ? (prevWorkL[workLIdx++] ?? null) : (prevWorkR[workRIdx++] ?? null);
     });
   }
 
   if (hasCurrentSide && !hasPrevSide) {
     const prevWarmups = previousSets.filter((s) => s.setType === 'warmup');
-    const prevWorkings = previousSets.filter((s) => s.setType !== 'warmup');
+    const prevDropsets = previousSets.filter((s) => s.setType === 'dropset');
+    const prevWorkings = previousSets.filter(isWorking);
     const groups = groupUnilateralSets(currentSets);
     const result: Array<WorkoutSet | null> = new Array(currentSets.length).fill(null);
 
     let warmupGroupIdx = 0;
+    let dropGroupIdx = 0;
     let workingGroupIdx = 0;
 
     for (const g of groups) {
       const isWarmupGroup = g.sets.every((s) => s.setType === 'warmup');
+      const isDropGroup = g.sets.every((s) => s.setType === 'dropset');
       const matched = isWarmupGroup
         ? (prevWarmups[warmupGroupIdx++] ?? null)
-        : (prevWorkings[workingGroupIdx++] ?? null);
+        : isDropGroup
+          ? (prevDropsets[dropGroupIdx++] ?? null)
+          : (prevWorkings[workingGroupIdx++] ?? null);
       for (const idx of g.indices) {
         result[idx] = matched;
       }
@@ -87,23 +97,30 @@ export function pairSetsWithPrevious(
   const prevWarmupPairs = groupUnilateralSets(
     previousSets.filter((s) => s.setType === 'warmup'),
   ).map((g) => g.sets.find((s) => s.side === 'R') ?? g.sets[0]);
-  const prevWorkingPairs = groupUnilateralSets(
-    previousSets.filter((s) => s.setType !== 'warmup'),
+  const prevDropPairs = groupUnilateralSets(
+    previousSets.filter((s) => s.setType === 'dropset'),
   ).map((g) => g.sets.find((s) => s.side === 'R') ?? g.sets[0]);
+  const prevWorkingPairs = groupUnilateralSets(previousSets.filter(isWorking)).map(
+    (g) => g.sets.find((s) => s.side === 'R') ?? g.sets[0],
+  );
 
   let warmupIdx = 0;
+  let dropIdx = 0;
   let workingIdx = 0;
 
   return currentSets.map((set) => {
     if (set.setType === 'warmup') {
       return prevWarmupPairs[warmupIdx++] ?? null;
     }
+    if (set.setType === 'dropset') {
+      return prevDropPairs[dropIdx++] ?? null;
+    }
     return prevWorkingPairs[workingIdx++] ?? null;
   });
 }
 
 /**
- * Returns the 1-based display number for non-warmup sets (1, 2, 3...) regardless of warmup sets,
+ * Returns the 1-based display number for working sets (1, 2, 3...) regardless of warmup or dropset sets,
  * or sided labels (`WR`, `WL`, `1R`, `1L`, `DR`, `DL`, `FR`, `FL`) for unilateral sets.
  */
 export function getSetDisplayLabel(sets: WorkoutSet[], index: number): string {
@@ -118,8 +135,10 @@ export function getSetDisplayLabel(sets: WorkoutSet[], index: number): string {
     const groups = groupUnilateralSets(sets);
     let workingGroupCount = 0;
     for (const g of groups) {
-      const isNonWarmup = g.sets.some((s) => s.setType !== 'warmup');
-      if (isNonWarmup) {
+      const isWorkingGroup = g.sets.some(
+        (s) => s.setType !== 'warmup' && s.setType !== 'dropset',
+      );
+      if (isWorkingGroup) {
         workingGroupCount += 1;
       }
       if (g.indices.includes(index)) {
@@ -135,7 +154,8 @@ export function getSetDisplayLabel(sets: WorkoutSet[], index: number): string {
 
   let workingCount = 0;
   for (let i = 0; i <= index; i += 1) {
-    if (sets[i]?.setType !== 'warmup') {
+    const st = sets[i]?.setType;
+    if (st !== 'warmup' && st !== 'dropset') {
       workingCount += 1;
     }
   }

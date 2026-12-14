@@ -113,8 +113,8 @@ export function NumericInput({
         }}
         onChange={handleChange}
         onBlur={handleBlur}
-        className={`h-10 w-full rounded-lg bg-[#1B1B24]/90 text-center text-sm font-semibold tabular-nums text-[#F4F4F7] placeholder:text-[#555568] border border-white/[0.06] focus:border-[#3B82F6] focus:bg-[#1B1B24] focus:outline-none transition-colors ${
-          prefix ? 'pl-0.5 pr-1.5' : 'px-1.5'
+        className={`h-10 w-full rounded-lg bg-[#1B1B24]/90 text-center text-[16px] font-semibold tabular-nums text-[#F4F4F7] placeholder:text-[#555568] border border-white/[0.06] focus:border-[#3B82F6] focus:bg-[#1B1B24] focus:outline-none transition-colors ${
+          prefix ? 'pl-0.5 pr-1' : 'px-1'
         } disabled:opacity-50`}
       />
     </div>

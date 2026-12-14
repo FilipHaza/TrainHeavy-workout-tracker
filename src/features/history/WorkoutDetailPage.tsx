@@ -6,13 +6,14 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { DurationInput } from '../../components/ui/DurationInput';
+import { EffortPickerSheet } from '../../components/ui/EffortPickerSheet';
 import { MuscleBodyMap } from '../../components/ui/MuscleBodyMap';
 import { NumericInput } from '../../components/ui/NumericInput';
 import { db } from '../../data/db';
 import { settingsRepo } from '../../data/repositories/settingsRepo';
 import { templateRepo } from '../../data/repositories/templateRepo';
 import { workoutRepo, workoutToTemplateExercises } from '../../data/repositories/workoutRepo';
-import { formatEffortValue, parseEffortInput } from '../../domain/effort';
+import { formatEffortValue } from '../../domain/effort';
 import { calculateWorkoutTotalVolume, formatSetSummary as formatWorkoutSetSummary } from '../../domain/metrics';
 import { computeWorkoutMuscles } from '../../domain/muscles';
 import { formatDecimal, formatDuration } from '../../domain/numbers';
@@ -39,6 +40,7 @@ export function WorkoutDetailPage() {
 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Workout | null>(null);
+  const [effortTarget, setEffortTarget] = useState<{ exIdx: number; sIdx: number } | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -264,17 +266,22 @@ export function WorkoutDetailPage() {
               <div className="mt-3 space-y-2">
                 {ex.sets.map((s, sIdx) => {
                   const label = getSetDisplayLabel(ex.sets, sIdx);
+                  const isDropset = s.setType === 'dropset';
                   const sideTint =
                     s.setType === 'working' && s.side === 'R'
                       ? 'bg-[#3B82F6]/15 text-[#60A5FA]'
                       : s.setType === 'working' && s.side === 'L'
                         ? 'bg-[#38BDF8]/15 text-[#38BDF8]'
-                        : 'bg-[#121217] text-[#C4C4D0]';
+                        : isDropset
+                          ? 'bg-[#38BDF8]/15 text-[#38BDF8]'
+                          : 'bg-[#121217] text-[#C4C4D0]';
                   if (!editing || !draft) {
                     return (
                       <div
                         key={s.id}
-                        className="flex items-center justify-between gap-2 rounded-xl bg-[#1B1B24]/60 px-3 py-2 text-xs tabular-nums"
+                        className={`flex items-center justify-between gap-2 rounded-xl bg-[#1B1B24]/60 px-3 py-2 text-xs tabular-nums ${
+                          isDropset ? 'ml-4 border-l-2 border-[#38BDF8]/45' : ''
+                        }`}
                       >
                         <div className="flex items-center gap-2.5">
                           <span
@@ -315,10 +322,14 @@ export function WorkoutDetailPage() {
                     setDraft({ ...draft, exercises: nextEx });
                   };
 
+                  const effortDisplay = s.rpe !== null ? formatEffortValue(s.rpe, effortScale) : '';
+
                   return (
                     <div
                       key={s.id}
-                      className="flex items-center gap-2 rounded-xl bg-[#1B1B24]/70 p-2"
+                      className={`flex items-center gap-2 rounded-xl bg-[#1B1B24]/70 p-2 ${
+                        isDropset ? 'ml-4 border-l-2 border-[#38BDF8]/45' : ''
+                      }`}
                     >
                       <span
                         className={`inline-flex h-8 min-w-[28px] shrink-0 items-center justify-center rounded-lg px-1.5 text-xs font-bold ${sideTint}`}
@@ -356,19 +367,18 @@ export function WorkoutDetailPage() {
                           className="flex-1"
                         />
                       )}
-                      <NumericInput
-                        mode="decimal"
-                        value={s.rpe !== null ? Number(formatEffortValue(s.rpe, effortScale)) : null}
-                        placeholder={effortScale.toUpperCase()}
-                        min={effortScale === 'rpe' ? 5 : 0}
-                        max={effortScale === 'rpe' ? 10 : 5}
-                        onCommit={(val) =>
-                          updateSetField({
-                            rpe: val === null ? null : parseEffortInput(String(val), effortScale),
-                          })
-                        }
-                        className="w-16"
-                      />
+                      <button
+                        type="button"
+                        onClick={() => setEffortTarget({ exIdx, sIdx })}
+                        aria-label={`Edit set ${label} ${effortScale.toUpperCase()}`}
+                        className={`flex h-10 w-14 shrink-0 items-center justify-center rounded-lg border text-xs font-bold tabular-nums cursor-pointer ${
+                          effortDisplay
+                            ? 'border-white/[0.12] bg-[#121217] text-[#F4F4F7]'
+                            : 'border-white/[0.06] bg-[#121217]/80 text-[#555568]'
+                        }`}
+                      >
+                        {effortDisplay || effortScale.toUpperCase()}
+                      </button>
                     </div>
                   );
                 })}
@@ -385,6 +395,33 @@ export function WorkoutDetailPage() {
             Delete Workout
           </Button>
         </div>
+      )}
+
+      {draft && effortTarget && (
+        <EffortPickerSheet
+          open={Boolean(effortTarget)}
+          onClose={() => setEffortTarget(null)}
+          effortScale={effortScale}
+          valueRpe={draft.exercises[effortTarget.exIdx]?.sets[effortTarget.sIdx]?.rpe ?? null}
+          setLabel={getSetDisplayLabel(
+            draft.exercises[effortTarget.exIdx]?.sets ?? [],
+            effortTarget.sIdx,
+          )}
+          onSelect={(nextRpe) => {
+            const { exIdx, sIdx } = effortTarget;
+            const nextEx = draft.exercises.map((item, i) =>
+              i === exIdx
+                ? {
+                    ...item,
+                    sets: item.sets.map((setItem, j) =>
+                      j === sIdx ? { ...setItem, rpe: nextRpe } : setItem,
+                    ),
+                  }
+                : item,
+            );
+            setDraft({ ...draft, exercises: nextEx });
+          }}
+        />
       )}
 
       <ConfirmDialog

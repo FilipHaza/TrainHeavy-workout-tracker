@@ -19,7 +19,7 @@ interface TemplateEditorSheetProps {
   editingTemplate?: Template | null;
 }
 
-const SET_TYPE_CYCLE: SetType[] = ['working', 'warmup', 'dropset', 'failure'];
+const SET_TYPE_CYCLE: SetType[] = ['working', 'warmup', 'dropset'];
 
 function setTypeBadgeText(t: SetType): string {
   switch (t) {
@@ -377,7 +377,7 @@ export function TemplateEditorSheet({ open, onClose, editingTemplate }: Template
                           <button
                             type="button"
                             onClick={() => cycleSetType(exIdx, sIdx)}
-                            title="Tap to change set type (Working / Warmup / Dropset / Failure)"
+                            title="Tap to change set type (Working / Warmup / Dropset)"
                             className={`px-2 py-1 text-xs font-bold border-r border-white/[0.06] cursor-pointer ${setTypeBadgeColor(
                               s.setType,
                             )}`}

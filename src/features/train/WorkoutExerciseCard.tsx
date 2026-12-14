@@ -13,6 +13,7 @@ import {
   Unlink,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { WARMUP_DEFAULT_RPE } from '../../domain/effort';
 import { getSetDisplayLabel, pairSetsWithPrevious } from '../../domain/previousPairing';
 import type { ExerciseBaseline } from '../../domain/prEngine';
 import type { EffortScale, WorkoutExercise, WorkoutSet } from '../../domain/types';
@@ -130,7 +131,11 @@ export function WorkoutExerciseCard({
           if (i === idx || s.pairId !== target.pairId) return s;
           let updated = s;
           if (setTypeChanged) {
-            updated = { ...updated, setType: nextSet.setType };
+            updated = {
+              ...updated,
+              setType: nextSet.setType,
+              ...(nextSet.setType === 'warmup' ? { rpe: WARMUP_DEFAULT_RPE } : {}),
+            };
           }
           if (
             rightWeightEntered &&
@@ -152,6 +157,7 @@ export function WorkoutExerciseCard({
     const target = workoutExercise.sets[idx];
     if (!target) return;
     const prevMatch = pairedPrevious[idx];
+    const warmupFallbackRpe = target.setType === 'warmup' ? WARMUP_DEFAULT_RPE : null;
 
     const updatedSet: WorkoutSet = nextCompleted
       ? {
@@ -161,7 +167,7 @@ export function WorkoutExerciseCard({
           durationSec: hasDurationCol
             ? (target.durationSec ?? prevMatch?.durationSec ?? null)
             : target.durationSec,
-          rpe: target.rpe ?? prevMatch?.rpe ?? null,
+          rpe: target.rpe ?? prevMatch?.rpe ?? warmupFallbackRpe,
           completed: true,
           completedAt: new Date().toISOString(),
         }
@@ -190,11 +196,12 @@ export function WorkoutExerciseCard({
     const target = workoutExercise.sets[idx];
     if (!target) return;
     const prevMatch = pairedPrevious[idx];
+    const warmupFallbackRpe = target.setType === 'warmup' ? WARMUP_DEFAULT_RPE : null;
     const updatedSet: WorkoutSet = {
       ...target,
       weightKg: hasWeightCol ? (target.weightKg ?? prevMatch?.weightKg ?? null) : target.weightKg,
       durationSec,
-      rpe: target.rpe ?? prevMatch?.rpe ?? null,
+      rpe: target.rpe ?? prevMatch?.rpe ?? warmupFallbackRpe,
       completed: true,
       completedAt: new Date().toISOString(),
     };
@@ -206,8 +213,47 @@ export function WorkoutExerciseCard({
     }
   };
 
+  const handleAddDropset = (idx: number) => {
+    const parentSet = workoutExercise.sets[idx];
+    if (!parentSet) return;
+
+    if (isUnilateral) {
+      const targetGroup = pairGroups.find((g) => g.indices.includes(idx));
+      const insertAt = targetGroup
+        ? Math.max(...targetGroup.indices) + 1
+        : idx + 1;
+      const [rightDrop, leftDrop] = createUnilateralPair({
+        setType: 'dropset',
+        weightKg: null,
+        reps: null,
+        durationSec: null,
+      });
+      const nextSets = [...workoutExercise.sets];
+      nextSets.splice(insertAt, 0, rightDrop, leftDrop);
+      onUpdate({ ...workoutExercise, sets: nextSets });
+      return;
+    }
+
+    const dropSet: WorkoutSet = {
+      id: generateId(),
+      setType: 'dropset',
+      weightKg: null,
+      reps: null,
+      durationSec: null,
+      rpe: null,
+      completed: false,
+      completedAt: null,
+      prFlags: [],
+    };
+    const nextSets = [...workoutExercise.sets];
+    nextSets.splice(idx + 1, 0, dropSet);
+    onUpdate({ ...workoutExercise, sets: nextSets });
+  };
+
   const handleAddSet = () => {
-    const lastWorking = [...workoutExercise.sets].reverse().find((s) => s.setType !== 'warmup');
+    const lastWorking = [...workoutExercise.sets]
+      .reverse()
+      .find((s) => s.setType !== 'warmup' && s.setType !== 'dropset');
     if (isUnilateral) {
       const [rightSet, leftSet] = createUnilateralPair({
         setType: 'working',
@@ -495,11 +541,11 @@ export function WorkoutExerciseCard({
         style={{
           gridTemplateColumns:
             hasWeightCol && hasRepsCol
-              ? `${isUnilateral ? '36px' : '30px'} minmax(0,1fr) 54px 46px 42px 44px`
+              ? `${isUnilateral ? '36px' : '30px'} minmax(0,1fr) 58px 48px 40px 44px`
               : hasWeightCol && hasDurationCol
-                ? `${isUnilateral ? '36px' : '30px'} minmax(0,1fr) 48px 74px 38px 44px`
+                ? `${isUnilateral ? '36px' : '30px'} minmax(0,1fr) 52px 78px 38px 44px`
                 : hasDurationCol
-                  ? `${isUnilateral ? '36px' : '30px'} minmax(0,1fr) 76px 42px 44px`
+                  ? `${isUnilateral ? '36px' : '30px'} minmax(0,1fr) 80px 42px 44px`
                   : `${isUnilateral ? '36px' : '30px'} minmax(0,1fr) 62px 44px 44px`,
         }}
       >
@@ -515,33 +561,42 @@ export function WorkoutExerciseCard({
       {/* Sets */}
       {isUnilateral ? (
         <div className="space-y-1.5">
-          {pairGroups.map((group) => (
-            <div
-              key={group.key}
-              className="space-y-0.5 rounded-xl border border-white/[0.06] bg-[#16161F]/70 p-0.5"
-            >
-              {group.indices.map((idx) => {
-                const s = workoutExercise.sets[idx];
-                return (
-                  <SetRow
-                    key={s.id}
-                    set={s}
-                    displayLabel={getSetDisplayLabel(workoutExercise.sets, idx)}
-                    previousSet={pairedPrevious[idx]}
-                    trackingType={trackingType}
-                    effortScale={effortScale}
-                    priorBaseline={priorBaseline}
-                    canDelete={pairGroups.length > 1}
-                    isUnilateral
-                    deleteLabel="Remove Pair"
-                    onChange={(next) => handleSetChange(idx, next)}
-                    onDelete={() => handleDeleteSet(idx)}
-                    onToggleComplete={(nextCompleted) => handleToggleSetComplete(idx, nextCompleted)}
-                  />
-                );
-              })}
-            </div>
-          ))}
+          {pairGroups.map((group) => {
+            const isDropGroup = group.sets.every((s) => s.setType === 'dropset');
+            return (
+              <div
+                key={group.key}
+                className={`space-y-0.5 rounded-xl border p-0.5 ${
+                  isDropGroup
+                    ? 'ml-3.5 border-[#38BDF8]/30 border-l-2 border-l-[#38BDF8]/70 bg-[#38BDF8]/[0.05]'
+                    : 'border-white/[0.06] bg-[#16161F]/70'
+                }`}
+              >
+                {group.indices.map((idx) => {
+                  const s = workoutExercise.sets[idx];
+                  return (
+                    <SetRow
+                      key={s.id}
+                      set={s}
+                      displayLabel={getSetDisplayLabel(workoutExercise.sets, idx)}
+                      previousSet={pairedPrevious[idx]}
+                      trackingType={trackingType}
+                      effortScale={effortScale}
+                      priorBaseline={priorBaseline}
+                      canDelete={pairGroups.length > 1}
+                      isUnilateral
+                      indentDropset={false}
+                      deleteLabel="Remove Pair"
+                      onChange={(next) => handleSetChange(idx, next)}
+                      onAddDropset={() => handleAddDropset(idx)}
+                      onDelete={() => handleDeleteSet(idx)}
+                      onToggleComplete={(nextCompleted) => handleToggleSetComplete(idx, nextCompleted)}
+                    />
+                  );
+                })}
+              </div>
+            );
+          })}
         </div>
       ) : (
         <div className="space-y-1">
@@ -556,6 +611,7 @@ export function WorkoutExerciseCard({
               priorBaseline={priorBaseline}
               canDelete={workoutExercise.sets.length > 1}
               onChange={(next) => handleSetChange(idx, next)}
+              onAddDropset={() => handleAddDropset(idx)}
               onDelete={() => handleDeleteSet(idx)}
               onToggleComplete={(nextCompleted) => handleToggleSetComplete(idx, nextCompleted)}
             />

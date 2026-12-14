@@ -25,7 +25,13 @@
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: contain;
+    touch-action: manipulation;
     color-scheme: dark;
+  }
+
+  button,
+  a {
+    touch-action: manipulation;
   }
 
   /* Subtle dark scrollbars */
@@ -39,6 +45,15 @@
   ::-webkit-scrollbar-thumb {
     background: #262633;
     border-radius: 9999px;
+  }
+}
+
+/* Prevent iOS Safari automatic viewport zoom on form inputs (<16px font-size) */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']),
+  textarea,
+  select {
+    font-size: 16px !important;
   }
 }
 

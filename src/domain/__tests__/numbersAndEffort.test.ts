@@ -9,7 +9,15 @@ import {
   parseMinutesSeconds,
   splitMinutesSeconds,
 } from '../numbers';
-import { formatEffortBadge, formatEffortValue, parseEffortInput, rirToRpe, rpeToRir } from '../effort';
+import {
+  EFFORT_OPTIONS,
+  formatEffortBadge,
+  formatEffortValue,
+  parseEffortInput,
+  rirToRpe,
+  rpeToRir,
+  WARMUP_DEFAULT_RPE,
+} from '../effort';
 
 describe('numbers & Czech decimal comma support', () => {
   it('parses both comma and dot decimal values', () => {
@@ -60,17 +68,27 @@ describe('effort RPE / RIR conversions', () => {
     expect(rirToRpe(0)).toBe(10);
   });
 
-  it('parses comma decimals in both RPE and RIR mode', () => {
+  it('parses comma decimals and 4+/≤6 bounds in both RPE and RIR mode', () => {
     expect(parseEffortInput('8,5', 'rpe')).toBe(8.5);
     expect(parseEffortInput('1,5', 'rir')).toBe(8.5);
     expect(parseEffortInput('0', 'rir')).toBe(10);
+    expect(parseEffortInput('4+', 'rir')).toBe(WARMUP_DEFAULT_RPE);
+    expect(parseEffortInput('≤6', 'rpe')).toBe(WARMUP_DEFAULT_RPE);
     expect(parseEffortInput('11', 'rpe')).toBeNull();
   });
 
-  it('formats effort values and badges by active scale', () => {
+  it('formats effort values and badges by active scale including 4+ RIR for warm-up', () => {
     expect(formatEffortValue(8.5, 'rpe')).toBe('8.5');
     expect(formatEffortValue(8.5, 'rir')).toBe('1.5');
     expect(formatEffortBadge(8.5, 'rpe')).toBe('@8.5');
     expect(formatEffortBadge(8.5, 'rir')).toBe('1.5 RIR');
+
+    expect(formatEffortValue(WARMUP_DEFAULT_RPE, 'rir')).toBe('4+');
+    expect(formatEffortBadge(WARMUP_DEFAULT_RPE, 'rir')).toBe('4+ RIR');
+    expect(formatEffortValue(WARMUP_DEFAULT_RPE, 'rpe')).toBe('≤6');
+    expect(formatEffortBadge(WARMUP_DEFAULT_RPE, 'rpe')).toBe('@≤6');
+
+    expect(EFFORT_OPTIONS.map((o) => o.rirLabel)).toEqual(['0', '1', '2', '3', '4+']);
+    expect(EFFORT_OPTIONS.map((o) => o.rpeLabel)).toEqual(['10', '9', '8', '7', '≤6']);
   });
 });

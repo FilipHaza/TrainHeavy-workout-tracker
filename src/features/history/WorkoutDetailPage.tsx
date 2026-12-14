@@ -1,16 +1,19 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowLeft, BookmarkPlus, Check, Pencil, Trash2, Trophy, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { MuscleBodyMap } from '../../components/ui/MuscleBodyMap';
 import { NumericInput } from '../../components/ui/NumericInput';
+import { db } from '../../data/db';
 import { settingsRepo } from '../../data/repositories/settingsRepo';
 import { templateRepo } from '../../data/repositories/templateRepo';
 import { workoutRepo, workoutToTemplateExercises } from '../../data/repositories/workoutRepo';
 import { formatEffortBadge, formatEffortValue, parseEffortInput } from '../../domain/effort';
 import { calculateWorkoutTotalVolume } from '../../domain/metrics';
+import { computeWorkoutMuscles } from '../../domain/muscles';
 import { formatDecimal, formatDuration } from '../../domain/numbers';
 import { getSetDisplayLabel } from '../../domain/previousPairing';
 import type { Workout } from '../../domain/types';
@@ -28,6 +31,10 @@ export function WorkoutDetailPage() {
   }, [workoutId]);
 
   const settings = useLiveQuery(async () => settingsRepo.get(), []);
+  const exercisesMap = useLiveQuery(async () => {
+    const all = await db.exercises.toArray();
+    return new Map(all.map((e) => [e.id, e]));
+  }, []);
 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Workout | null>(null);
@@ -39,6 +46,11 @@ export function WorkoutDetailPage() {
       setDraft(structuredClone(workout));
     }
   }, [workout, editing]);
+
+  const muscleBreakdown = useMemo(() => {
+    if (!workout || !exercisesMap) return null;
+    return computeWorkoutMuscles(workout, exercisesMap);
+  }, [workout, exercisesMap]);
 
   if (!workout) {
     return (
@@ -204,6 +216,17 @@ export function WorkoutDetailPage() {
           </>
         )}
       </div>
+
+      {/* Muscles Worked Map */}
+      {!editing && muscleBreakdown && muscleBreakdown.muscleTags.length > 0 && (
+        <MuscleBodyMap
+          primary={muscleBreakdown.primary}
+          secondary={muscleBreakdown.secondary}
+          intensityByMuscle={muscleBreakdown.intensityByMuscle}
+          muscleTags={muscleBreakdown.muscleTags}
+          title="Muscles Worked"
+        />
+      )}
 
       {/* Exercise Breakdown */}
       <div className="space-y-3">

@@ -140,3 +140,24 @@ export function workoutsToCsv(workouts: Workout[]): string {
 
   return rows.join('\n');
 }
+
+export function countWorkoutsSinceBackup(
+  workouts: Workout[],
+  lastBackupAt: string | null,
+): number {
+  const activeCompleted = workouts.filter(
+    (w) => w.status === 'completed' && w.deletedAt === null,
+  );
+  if (!lastBackupAt) {
+    return activeCompleted.length;
+  }
+  const backupMs = new Date(lastBackupAt).getTime();
+  if (!Number.isFinite(backupMs)) {
+    return activeCompleted.length;
+  }
+  return activeCompleted.filter((w) => {
+    const completedMs = new Date(w.completedAt ?? w.startedAt).getTime();
+    const createdMs = new Date(w.createdAt).getTime();
+    return Math.max(completedMs, createdMs) > backupMs;
+  }).length;
+}

@@ -1,4 +1,5 @@
 import { db, type TrainHeavyDB } from '../db';
+import { countWorkoutsSinceBackup } from '../../domain/backup';
 import { evaluateWorkoutPRs, recomputeAllWorkoutPRs } from '../../domain/prEngine';
 import type { ExerciseHistorySession } from '../../domain/metrics';
 import type {
@@ -241,8 +242,18 @@ export const workoutRepo = {
       await database.templates.put(newTemplate);
     }
 
-    await settingsRepo.incrementWorkoutsSinceBackup(database);
+    await this.syncWorkoutsSinceBackup(database);
     return withPRs;
+  },
+
+  async syncWorkoutsSinceBackup(database: TrainHeavyDB = db): Promise<number> {
+    const [settings, allWorkouts] = await Promise.all([
+      settingsRepo.get(database),
+      database.workouts.toArray(),
+    ]);
+    const count = countWorkoutsSinceBackup(allWorkouts, settings.lastBackupAt);
+    await settingsRepo.update({ workoutsSinceBackup: count }, database);
+    return count;
   },
 
   async updateCompletedWorkout(workout: Workout, database: TrainHeavyDB = db): Promise<Workout> {
@@ -265,6 +276,7 @@ export const workoutRepo = {
       updatedAt: now,
     });
     await this.recomputeAllPRs(database);
+    await this.syncWorkoutsSinceBackup(database);
   },
 
   async recomputeAllPRs(database: TrainHeavyDB = db): Promise<void> {
@@ -358,6 +370,7 @@ export const workoutRepo = {
     );
 
     await this.recomputeAllPRs(database);
+    await this.syncWorkoutsSinceBackup(database);
   },
 
   async importCsvWorkouts(
@@ -374,5 +387,6 @@ export const workoutRepo = {
       }
     });
     await this.recomputeAllPRs(database);
+    await this.syncWorkoutsSinceBackup(database);
   },
 };

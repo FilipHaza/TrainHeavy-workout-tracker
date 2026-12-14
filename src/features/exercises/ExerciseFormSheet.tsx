@@ -46,6 +46,7 @@ export function ExerciseFormSheet({
   const [category, setCategory] = useState<ExerciseCategory>('strength');
   const [trackingType, setTrackingType] = useState<TrackingType>('weight_reps');
   const [primaryMuscle, setPrimaryMuscle] = useState<MuscleGroup>('chest');
+  const [secondaryMuscles, setSecondaryMuscles] = useState<MuscleGroup[]>([]);
   const [equipment, setEquipment] = useState<Equipment>('barbell');
   const [defaultRestSec, setDefaultRestSec] = useState<number | null>(90);
   const [notes, setNotes] = useState('');
@@ -58,6 +59,7 @@ export function ExerciseFormSheet({
       setCategory(editingExercise.category);
       setTrackingType(editingExercise.trackingType);
       setPrimaryMuscle(editingExercise.primaryMuscle);
+      setSecondaryMuscles(editingExercise.secondaryMuscles ?? []);
       setEquipment(editingExercise.equipment);
       setDefaultRestSec(editingExercise.defaultRestSec);
       setNotes(editingExercise.notes);
@@ -66,11 +68,18 @@ export function ExerciseFormSheet({
       setCategory('strength');
       setTrackingType('weight_reps');
       setPrimaryMuscle('chest');
+      setSecondaryMuscles([]);
       setEquipment('barbell');
       setDefaultRestSec(90);
       setNotes('');
     }
   }, [open, editingExercise]);
+
+  const toggleSecondaryMuscle = (muscle: MuscleGroup) => {
+    setSecondaryMuscles((prev) =>
+      prev.includes(muscle) ? prev.filter((m) => m !== muscle) : [...prev, muscle],
+    );
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,6 +88,8 @@ export function ExerciseFormSheet({
       pushToast('Please enter an exercise name.', 'warning');
       return;
     }
+
+    const filteredSecondary = secondaryMuscles.filter((m) => m !== primaryMuscle && m !== 'full_body');
 
     setSaving(true);
     try {
@@ -89,6 +100,7 @@ export function ExerciseFormSheet({
           category,
           trackingType,
           primaryMuscle,
+          secondaryMuscles: filteredSecondary,
           equipment,
           defaultRestSec: defaultRestSec ?? 90,
           notes: notes.trim(),
@@ -100,6 +112,7 @@ export function ExerciseFormSheet({
           category,
           trackingType,
           primaryMuscle,
+          secondaryMuscles: filteredSecondary,
           equipment,
           defaultRestSec: defaultRestSec ?? 90,
           notes: notes.trim(),
@@ -209,6 +222,33 @@ export function ExerciseFormSheet({
             </select>
           </div>
         </div>
+
+        {primaryMuscle !== 'full_body' && (
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]">
+              Secondary Muscles (optional)
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {MUSCLES.filter((m) => m !== primaryMuscle && m !== 'full_body').map((m) => {
+                const selected = secondaryMuscles.includes(m);
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => toggleSecondaryMuscle(m)}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer transition-colors ${
+                      selected
+                        ? 'border-[#38BDF8]/50 bg-[#38BDF8]/15 text-[#38BDF8]'
+                        : 'border-white/[0.08] bg-[#1B1B24] text-[#8E8EA0] hover:text-[#F4F4F7]'
+                    }`}
+                  >
+                    {MUSCLE_LABELS[m]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div>
           <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]">

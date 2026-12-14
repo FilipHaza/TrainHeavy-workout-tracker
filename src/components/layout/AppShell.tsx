@@ -1,9 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { Outlet } from 'react-router-dom';
+import { db } from '../../data/db';
 import { settingsRepo } from '../../data/repositories/settingsRepo';
 import { workoutRepo } from '../../data/repositories/workoutRepo';
 import { ensureDatabaseSeeded } from '../../data/seed';
+import { countWorkoutsSinceBackup } from '../../domain/backup';
 import { ActiveWorkoutView } from '../../features/train/ActiveWorkoutView';
 import { acquireWakeLock, requestPersistentStorage } from '../../lib/pwa';
 import { useAppUiStore } from '../../stores/useAppUiStore';
@@ -77,6 +79,11 @@ export function AppShell() {
     async () => (seeded ? settingsRepo.get() : undefined),
     [seeded],
   );
+  const liveWorkoutsSinceBackup = useLiveQuery(async () => {
+    if (!seeded || !settings) return 0;
+    const all = await db.workouts.toArray();
+    return countWorkoutsSinceBackup(all, settings.lastBackupAt);
+  }, [seeded, settings?.lastBackupAt]);
 
   if (!seeded || !settings) {
     return (
@@ -90,7 +97,7 @@ export function AppShell() {
     ? Math.floor((Date.now() - new Date(settings.lastBackupAt).getTime()) / (1000 * 60 * 60 * 24))
     : null;
   const backupDue =
-    settings.workoutsSinceBackup >= 10 || (daysSinceBackup !== null && daysSinceBackup >= 14);
+    (liveWorkoutsSinceBackup ?? 0) >= 10 || (daysSinceBackup !== null && daysSinceBackup >= 14);
 
   const showFullActiveOverlay = Boolean(activeWorkout && !isWorkoutMinimized);
 

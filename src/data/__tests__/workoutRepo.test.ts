@@ -121,4 +121,37 @@ describe('IndexedDB seeding, templates & workout lifecycle', () => {
     const templates = await templateRepo.list(testDb);
     expect(templates.some((t) => t.name === 'My Pull Day')).toBe(true);
   });
+
+  it('decrements workoutsSinceBackup when a completed workout is deleted', async () => {
+    const empty = await workoutRepo.startEmptyWorkout('Temp Workout', testDb);
+    empty.exercises.push({
+      id: generateId(),
+      exerciseId: 'ex-plank',
+      exerciseNameSnapshot: 'Plank',
+      trackingTypeSnapshot: 'duration',
+      supersetGroupId: null,
+      restSecOverride: null,
+      notes: '',
+      sets: [
+        {
+          id: generateId(),
+          setType: 'working',
+          weightKg: null,
+          reps: null,
+          durationSec: 60,
+          rpe: 8,
+          completed: true,
+          completedAt: new Date().toISOString(),
+          prFlags: [],
+        },
+      ],
+    });
+    await workoutRepo.saveActiveWorkout(empty, testDb);
+    const completed = await workoutRepo.completeWorkout(empty, undefined, testDb);
+
+    expect((await testDb.settings.get('app'))?.workoutsSinceBackup).toBe(1);
+
+    await workoutRepo.softDeleteWorkout(completed.id, testDb);
+    expect((await testDb.settings.get('app'))?.workoutsSinceBackup).toBe(0);
+  });
 });

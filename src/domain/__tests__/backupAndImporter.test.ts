@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildBackupPayload, validateBackupPayload, workoutsToCsv } from '../backup';
+import { buildBackupPayload, countWorkoutsSinceBackup, validateBackupPayload, workoutsToCsv } from '../backup';
 import {
   buildWorkoutsFromCsvRows,
   detectCsvColumnMapping,
@@ -69,6 +69,40 @@ describe('JSON backup & CSV export', () => {
     expect(csv).toContain('82.5');
     expect(csv).toContain('8.5');
     expect(csv).toContain('1.5'); // RIR column
+  });
+
+  it('counts workouts since backup excluding deleted and active workouts', () => {
+    const base: Workout = {
+      id: 'w1',
+      name: 'W',
+      templateId: null,
+      status: 'completed',
+      startedAt: '2026-03-01T10:00:00.000Z',
+      completedAt: '2026-03-01T11:00:00.000Z',
+      durationSec: 3600,
+      notes: '',
+      createdAt: '2026-03-01T10:00:00.000Z',
+      updatedAt: '2026-03-01T11:00:00.000Z',
+      deletedAt: null,
+      exercises: [],
+    };
+    const deleted: Workout = { ...base, id: 'w2', deletedAt: '2026-03-02T10:00:00.000Z' };
+    const afterBackup: Workout = {
+      ...base,
+      id: 'w3',
+      startedAt: '2026-03-05T10:00:00.000Z',
+      completedAt: '2026-03-05T11:00:00.000Z',
+      createdAt: '2026-03-05T10:00:00.000Z',
+    };
+    const active: Workout = { ...afterBackup, id: 'w4', status: 'active', completedAt: null };
+
+    expect(countWorkoutsSinceBackup([base, deleted, afterBackup, active], null)).toBe(2);
+    expect(
+      countWorkoutsSinceBackup([base, deleted, afterBackup, active], '2026-03-02T00:00:00.000Z'),
+    ).toBe(1);
+    expect(
+      countWorkoutsSinceBackup([base, deleted, afterBackup, active], '2026-03-06T00:00:00.000Z'),
+    ).toBe(0);
   });
 });
 

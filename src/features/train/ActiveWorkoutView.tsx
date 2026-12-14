@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronDown, Dumbbell, Plus, StickyNote, Timer, Trash2 } from 'lucide-react';
+import { ArrowUpDown, ChevronDown, Dumbbell, Plus, StickyNote, Timer, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
@@ -16,6 +16,7 @@ import { useAppUiStore } from '../../stores/useAppUiStore';
 import { useRestTimerStore } from '../../stores/useRestTimerStore';
 import { ExercisePickerSheet } from '../exercises/ExercisePickerSheet';
 import { FinishWorkoutModal } from './FinishWorkoutModal';
+import { ReorderExercisesSheet } from './ReorderExercisesSheet';
 import { RestTimerSheet } from './RestTimerSheet';
 import { WorkoutExerciseCard } from './WorkoutExerciseCard';
 
@@ -41,6 +42,7 @@ export function ActiveWorkoutView({ workout, settings }: ActiveWorkoutViewProps)
   const [showWorkoutNotes, setShowWorkoutNotes] = useState(() => workout.notes.trim().length > 0);
   const [addExerciseOpen, setAddExerciseOpen] = useState(false);
   const [replacingIndex, setReplacingIndex] = useState<number | null>(null);
+  const [reorderOpen, setReorderOpen] = useState(false);
   const [restSheetOpen, setRestSheetOpen] = useState(false);
   const [finishModalOpen, setFinishModalOpen] = useState(false);
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
@@ -293,6 +295,17 @@ export function ActiveWorkoutView({ workout, settings }: ActiveWorkoutViewProps)
                 aria-label="Workout name"
                 className="w-full bg-transparent text-xl font-extrabold tracking-tight text-[#F4F4F7] focus:outline-none"
               />
+              {workout.exercises.length >= 2 && (
+                <button
+                  type="button"
+                  onClick={() => setReorderOpen(true)}
+                  aria-label="Reorder exercises"
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#121217] px-2.5 text-xs font-semibold text-[#C4C4D0] hover:text-[#F4F4F7] cursor-pointer"
+                >
+                  <ArrowUpDown className="h-3.5 w-3.5 text-[#3B82F6]" />
+                  Order
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setShowWorkoutNotes((v) => !v)}
@@ -360,6 +373,7 @@ export function ActiveWorkoutView({ workout, settings }: ActiveWorkoutViewProps)
                   }
                   onUpdate={(updated) => handleUpdateExercise(idx, updated)}
                   onMove={(dir) => handleMoveExercise(idx, dir)}
+                  onOpenReorder={() => setReorderOpen(true)}
                   onRemove={() => handleRemoveExercise(idx)}
                   onReplace={() => setReplacingIndex(idx)}
                   onToggleSupersetWithNext={() => handleToggleSupersetWithNext(idx)}
@@ -412,6 +426,13 @@ export function ActiveWorkoutView({ workout, settings }: ActiveWorkoutViewProps)
         title="Replace Exercise"
         multiSelect={false}
         onSelect={handleReplaceExercise}
+      />
+
+      <ReorderExercisesSheet
+        open={reorderOpen}
+        onClose={() => setReorderOpen(false)}
+        exercises={workout.exercises}
+        onReorder={(nextExercises) => void persistWorkout({ ...workout, exercises: nextExercises })}
       />
 
       <RestTimerSheet

@@ -14,7 +14,7 @@ import { Button } from '../../components/ui/Button';
 import { NumericInput } from '../../components/ui/NumericInput';
 import { db } from '../../data/db';
 import { settingsRepo } from '../../data/repositories/settingsRepo';
-import { buildBackupPayload, workoutsToCsv } from '../../domain/backup';
+import { buildBackupPayload, countWorkoutsSinceBackup, workoutsToCsv } from '../../domain/backup';
 import { getPersistentStorageStatus, isWakeLockSupported } from '../../lib/pwa';
 import { useAppUiStore } from '../../stores/useAppUiStore';
 import { useRestTimerStore } from '../../stores/useRestTimerStore';
@@ -36,6 +36,11 @@ export function SettingsPage() {
   const syncTimerPrefs = useRestTimerStore((s) => s.syncPrefs);
 
   const settings = useLiveQuery(async () => settingsRepo.get(), []);
+  const liveWorkoutsSinceBackup = useLiveQuery(async () => {
+    if (!settings) return 0;
+    const allWorkouts = await db.workouts.toArray();
+    return countWorkoutsSinceBackup(allWorkouts, settings.lastBackupAt);
+  }, [settings?.lastBackupAt]);
   const [storageStatus, setStorageStatus] = useState<'persisted' | 'standard' | 'unsupported'>('standard');
   const [importOpen, setImportOpen] = useState(false);
 
@@ -45,11 +50,12 @@ export function SettingsPage() {
 
   if (!settings) return null;
 
+  const workoutsSinceBackup = liveWorkoutsSinceBackup ?? 0;
   const daysSinceBackup = settings.lastBackupAt
     ? Math.floor((Date.now() - new Date(settings.lastBackupAt).getTime()) / (1000 * 60 * 60 * 24))
     : null;
   const backupDue =
-    settings.workoutsSinceBackup >= 10 || (daysSinceBackup !== null && daysSinceBackup >= 14);
+    workoutsSinceBackup >= 10 || (daysSinceBackup !== null && daysSinceBackup >= 14);
 
   const handleJsonBackup = async () => {
     const [exercises, templates, workouts, currentSettings] = await Promise.all([
@@ -258,7 +264,7 @@ export function SettingsPage() {
           <div className="flex justify-between">
             <span className="text-[#8E8EA0]">Workouts since backup</span>
             <span className="font-semibold tabular-nums text-[#F4F4F7]">
-              {settings.workoutsSinceBackup}
+              {workoutsSinceBackup}
             </span>
           </div>
         </div>

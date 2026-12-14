@@ -1,9 +1,13 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import { Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { BottomSheet } from '../../components/ui/BottomSheet';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
+import { MuscleBodyMap } from '../../components/ui/MuscleBodyMap';
+import { db } from '../../data/db';
 import { calculateWorkoutTotalVolume, countCompletedWorkingSets } from '../../domain/metrics';
+import { computeWorkoutMuscles } from '../../domain/muscles';
 import { formatDecimal, formatDuration } from '../../domain/numbers';
 import { evaluateWorkoutPRs } from '../../domain/prEngine';
 import type { Template, Workout } from '../../domain/types';
@@ -36,6 +40,11 @@ export function FinishWorkoutModal({
   const [updateTemplate, setUpdateTemplate] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  const exercisesMap = useLiveQuery(async () => {
+    const all = await db.exercises.toArray();
+    return new Map(all.map((e) => [e.id, e]));
+  }, []);
+
   const previewWorkout = useMemo(() => {
     const cleaned: Workout = {
       ...workout,
@@ -53,6 +62,11 @@ export function FinishWorkoutModal({
     0,
   );
   const totalVolume = calculateWorkoutTotalVolume(previewWorkout);
+
+  const muscleBreakdown = useMemo(() => {
+    if (!exercisesMap) return null;
+    return computeWorkoutMuscles(previewWorkout, exercisesMap);
+  }, [previewWorkout, exercisesMap]);
 
   const templateChanged = useMemo(() => {
     if (!sourceTemplate) return false;
@@ -126,6 +140,19 @@ export function FinishWorkoutModal({
             No sets are checked off yet. Unchecked sets won&apos;t be saved to your history.
           </div>
         )}
+
+        {totalCompletedIncludingWarmups > 0 &&
+          muscleBreakdown &&
+          muscleBreakdown.muscleTags.length > 0 && (
+            <MuscleBodyMap
+              compact
+              primary={muscleBreakdown.primary}
+              secondary={muscleBreakdown.secondary}
+              intensityByMuscle={muscleBreakdown.intensityByMuscle}
+              muscleTags={muscleBreakdown.muscleTags}
+              title="Muscles Worked"
+            />
+          )}
 
         {achievedPRs.length > 0 && (
           <div className="rounded-2xl border border-[#F59E0B]/25 bg-[#F59E0B]/10 p-3.5">

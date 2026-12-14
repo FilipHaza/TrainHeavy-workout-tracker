@@ -14,6 +14,7 @@ import {
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { MuscleBodyMap } from '../../components/ui/MuscleBodyMap';
 import { exerciseRepo } from '../../data/repositories/exerciseRepo';
 import { settingsRepo } from '../../data/repositories/settingsRepo';
 import { workoutRepo } from '../../data/repositories/workoutRepo';
@@ -23,6 +24,7 @@ import {
   getAvailableChartMetrics,
   type ChartMetricKey,
 } from '../../domain/metrics';
+import { computeExerciseMuscles } from '../../domain/muscles';
 import { formatDecimal, formatDuration } from '../../domain/numbers';
 import { getSetDisplayLabel } from '../../domain/previousPairing';
 import { extractExercisePRSummary } from '../../domain/prEngine';
@@ -256,6 +258,17 @@ export function ExerciseDetailPage() {
         </p>
       </div>
 
+      {(() => {
+        const muscles = computeExerciseMuscles(exercise);
+        return (
+          <MuscleBodyMap
+            primary={muscles.primary}
+            secondary={muscles.secondary}
+            title="Muscles Targeted"
+          />
+        );
+      })()}
+
       {/* Tabs */}
       <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/[0.08] bg-[#121217] p-1">
         {(
@@ -467,6 +480,14 @@ export function ExerciseDetailPage() {
               {MUSCLE_LABELS[exercise.primaryMuscle]}
             </span>
           </div>
+          {exercise.secondaryMuscles.length > 0 && (
+            <div className="flex justify-between gap-4 border-b border-white/[0.06] pb-2.5">
+              <span className="shrink-0 text-[#8E8EA0]">Secondary Muscles</span>
+              <span className="text-right font-semibold text-[#38BDF8]">
+                {exercise.secondaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}
+              </span>
+            </div>
+          )}
           <div className="flex justify-between border-b border-white/[0.06] pb-2.5">
             <span className="text-[#8E8EA0]">Equipment</span>
             <span className="font-semibold text-[#F4F4F7]">

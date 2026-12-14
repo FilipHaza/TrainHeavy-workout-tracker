@@ -1,6 +1,7 @@
 import {
   ArrowDown,
   ArrowUp,
+  ArrowUpDown,
   BarChart2,
   Copy,
   Link2,
@@ -30,6 +31,7 @@ interface WorkoutExerciseCardProps {
   isLinkedWithNext: boolean;
   onUpdate: (next: WorkoutExercise) => void;
   onMove: (dir: -1 | 1) => void;
+  onOpenReorder: () => void;
   onRemove: () => void;
   onReplace: () => void;
   onToggleSupersetWithNext: () => void;
@@ -48,6 +50,7 @@ export function WorkoutExerciseCard({
   isLinkedWithNext,
   onUpdate,
   onMove,
+  onOpenReorder,
   onRemove,
   onReplace,
   onToggleSupersetWithNext,
@@ -299,6 +302,20 @@ export function WorkoutExerciseCard({
               Down
             </button>
           </div>
+
+          {totalExercises >= 2 && (
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                onOpenReorder();
+              }}
+              className="col-span-2 flex items-center justify-center gap-1.5 rounded-lg bg-[#3B82F6]/15 py-2 text-xs font-semibold text-[#60A5FA] cursor-pointer"
+            >
+              <ArrowUpDown className="h-3.5 w-3.5" />
+              Reorder All Exercises
+            </button>
+          )}
 
           <button
             type="button"

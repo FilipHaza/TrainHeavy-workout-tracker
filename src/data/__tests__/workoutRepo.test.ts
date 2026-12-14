@@ -2,8 +2,13 @@ import { describe, expect, it, beforeEach } from 'vitest';
 import { TrainHeavyDB } from '../db';
 import { ensureDatabaseSeeded } from '../seed';
 import { bodyWeightRepo } from '../repositories/bodyWeightRepo';
+import { exerciseRepo } from '../repositories/exerciseRepo';
 import { templateRepo } from '../repositories/templateRepo';
-import { hasWorkoutDivergedFromTemplate, workoutRepo } from '../repositories/workoutRepo';
+import {
+  hasWorkoutDivergedFromTemplate,
+  workoutRepo,
+  workoutToTemplateExercises,
+} from '../repositories/workoutRepo';
 import { validateBackupPayload } from '../../domain/backup';
 import { generateId } from '../../lib/id';
 
@@ -225,5 +230,92 @@ describe('IndexedDB seeding, templates & workout lifecycle', () => {
     const validation = validateBackupPayload(v1Json);
     expect(validation.valid).toBe(true);
     expect(validation.stats?.bodyWeightEntries).toBe(0);
+  });
+
+  it('soft-deletes custom exercises from the library while keeping historical workouts intact', async () => {
+    const custom = await exerciseRepo.createCustom(
+      {
+        name: 'Custom Landmine Press',
+        trackingType: 'weight_reps',
+        category: 'strength',
+        primaryMuscle: 'upper_chest',
+        secondaryMuscles: ['front_delts', 'triceps'],
+        equipment: 'barbell',
+      },
+      testDb,
+    );
+
+    const active = await workoutRepo.startEmptyWorkout('Custom Check', testDb);
+    active.exercises = [
+      {
+        id: generateId(),
+        exerciseId: custom.id,
+        exerciseNameSnapshot: custom.name,
+        trackingTypeSnapshot: custom.trackingType,
+        supersetGroupId: null,
+        restSecOverride: null,
+        notes: '',
+        sets: [
+          {
+            id: generateId(),
+            setType: 'working',
+            weightKg: 35,
+            reps: 10,
+            durationSec: null,
+            rpe: 8,
+            completed: true,
+            completedAt: new Date().toISOString(),
+            prFlags: [],
+          },
+        ],
+      },
+    ];
+    const completed = await workoutRepo.completeWorkout(active, undefined, testDb);
+
+    await exerciseRepo.softDelete(custom.id, testDb);
+
+    const listed = await exerciseRepo.list(true, testDb);
+    expect(listed.some((e) => e.id === custom.id)).toBe(false);
+    expect(await exerciseRepo.getById(custom.id, testDb)).toBeUndefined();
+
+    const loadedWorkout = await workoutRepo.getById(completed.id, testDb);
+    expect(loadedWorkout?.exercises[0]?.exerciseNameSnapshot).toBe('Custom Landmine Press');
+  });
+
+  it('expands unilateral template exercises into R/L pairs and collapses pairs cleanly without false divergence', async () => {
+    const uniTpl = await templateRepo.create(
+      {
+        name: 'Unilateral Pull',
+        notes: '',
+        exercises: [
+          {
+            id: generateId(),
+            exerciseId: 'ex-dumbbell-row',
+            supersetGroupId: null,
+            restSecOverride: 90,
+            notes: '',
+            isUnilateral: true,
+            sets: [
+              { id: generateId(), setType: 'warmup', targetReps: null, targetDurationSec: null },
+              { id: generateId(), setType: 'working', targetReps: null, targetDurationSec: null },
+              { id: generateId(), setType: 'working', targetReps: null, targetDurationSec: null },
+            ],
+          },
+        ],
+      },
+      testDb,
+    );
+
+    const active = await workoutRepo.startFromTemplate(uniTpl.id, testDb);
+    expect(active.exercises[0].isUnilateral).toBe(true);
+    expect(active.exercises[0].sets).toHaveLength(6);
+    expect(active.exercises[0].sets.map((s) => s.side)).toEqual(['R', 'L', 'R', 'L', 'R', 'L']);
+    expect(active.exercises[0].sets[0].pairId).toBe(active.exercises[0].sets[1].pairId);
+    expect(hasWorkoutDivergedFromTemplate(active, uniTpl)).toBe(false);
+
+    const collapsed = workoutToTemplateExercises(active);
+    expect(collapsed[0].isUnilateral).toBe(true);
+    expect(collapsed[0].sets).toHaveLength(3);
+    expect(collapsed[0].sets.map((s) => s.setType)).toEqual(['warmup', 'working', 'working']);
   });
 });

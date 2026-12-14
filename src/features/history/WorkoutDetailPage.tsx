@@ -268,6 +268,7 @@ export function WorkoutDetailPage() {
                   >
                     {ex.exerciseNameSnapshot}
                   </button>
+                  {ex.isUnilateral && <Badge tone="cyan">R/L</Badge>}
                 </div>
               </div>
 
@@ -278,6 +279,12 @@ export function WorkoutDetailPage() {
               <div className="mt-3 space-y-2">
                 {ex.sets.map((s, sIdx) => {
                   const label = getSetDisplayLabel(ex.sets, sIdx);
+                  const sideTint =
+                    s.setType === 'working' && s.side === 'R'
+                      ? 'bg-[#3B82F6]/15 text-[#60A5FA]'
+                      : s.setType === 'working' && s.side === 'L'
+                        ? 'bg-[#38BDF8]/15 text-[#38BDF8]'
+                        : 'bg-[#121217] text-[#C4C4D0]';
                   if (!editing || !draft) {
                     return (
                       <div
@@ -285,7 +292,9 @@ export function WorkoutDetailPage() {
                         className="flex items-center justify-between gap-2 rounded-xl bg-[#1B1B24]/60 px-3 py-2 text-xs tabular-nums"
                       >
                         <div className="flex items-center gap-2.5">
-                          <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-[#121217] text-[11px] font-bold text-[#C4C4D0]">
+                          <span
+                            className={`inline-flex h-6 min-w-[28px] items-center justify-center rounded-md px-1.5 text-[11px] font-bold ${sideTint}`}
+                          >
                             {label}
                           </span>
                           <span className="font-semibold text-[#F4F4F7]">
@@ -326,7 +335,9 @@ export function WorkoutDetailPage() {
                       key={s.id}
                       className="flex items-center gap-2 rounded-xl bg-[#1B1B24]/70 p-2"
                     >
-                      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#121217] text-xs font-bold text-[#C4C4D0]">
+                      <span
+                        className={`inline-flex h-8 min-w-[28px] shrink-0 items-center justify-center rounded-lg px-1.5 text-xs font-bold ${sideTint}`}
+                      >
                         {label}
                       </span>
                       {hasWeight && (

@@ -1,4 +1,5 @@
-import type { Exercise, MuscleGroup, Workout } from './types';
+import type { Exercise, MuscleGroup, Template, Workout } from './types';
+import { countLogicalSets } from './unilateral';
 
 export type AnatomicalMuscle = Exclude<MuscleGroup, 'full_body'>;
 
@@ -310,8 +311,10 @@ export function computeWorkoutsMuscles(
       const meta = exerciseMap.get(wEx.exerciseId);
       if (!meta) continue;
 
-      const workingCompleted = wEx.sets.filter((s) => s.completed && s.setType !== 'warmup').length;
-      const anyCompleted = wEx.sets.filter((s) => s.completed).length;
+      const workingCompleted = countLogicalSets(
+        wEx.sets.filter((s) => s.completed && s.setType !== 'warmup'),
+      );
+      const anyCompleted = countLogicalSets(wEx.sets.filter((s) => s.completed));
       const effectiveSets =
         workingCompleted > 0 ? workingCompleted : anyCompleted > 0 ? anyCompleted : 0;
 
@@ -372,4 +375,67 @@ export function computeWorkoutMuscles(
   exerciseMap: Map<string, Exercise>,
 ): WorkoutMuscleBreakdown {
   return computeWorkoutsMuscles([workout], exerciseMap);
+}
+
+export function computeTemplateMuscles(
+  template: Pick<Template, 'exercises'>,
+  exerciseMap: Map<string, Exercise>,
+): WorkoutMuscleBreakdown {
+  const primarySetCount = new Map<AnatomicalMuscle, number>();
+  const secondarySetCount = new Map<AnatomicalMuscle, number>();
+
+  for (const tEx of template.exercises) {
+    const meta = exerciseMap.get(tEx.exerciseId);
+    if (!meta) continue;
+
+    const working = tEx.sets.filter((s) => s.setType !== 'warmup').length;
+    const effectiveSets = working > 0 ? working : tEx.sets.length > 0 ? tEx.sets.length : 1;
+
+    const { primary, secondary } = computeExerciseMuscles(meta);
+    for (const m of primary) {
+      primarySetCount.set(m, (primarySetCount.get(m) ?? 0) + effectiveSets);
+    }
+    for (const m of secondary) {
+      secondarySetCount.set(m, (secondarySetCount.get(m) ?? 0) + effectiveSets);
+    }
+  }
+
+  const primary: AnatomicalMuscle[] = Array.from(primarySetCount.keys());
+  const secondary: AnatomicalMuscle[] = Array.from(secondarySetCount.keys()).filter(
+    (m) => !primarySetCount.has(m),
+  );
+
+  const maxPrimarySets = Math.max(1, ...Array.from(primarySetCount.values()));
+  const intensityByMuscle: Partial<Record<AnatomicalMuscle, number>> = {};
+
+  for (const [m, count] of primarySetCount.entries()) {
+    const ratio = count / maxPrimarySets;
+    intensityByMuscle[m] = Math.round((0.76 + ratio * 0.24) * 100) / 100;
+  }
+  for (const m of secondary) {
+    intensityByMuscle[m] = 0.45;
+  }
+
+  const muscleTags: MuscleTag[] = [
+    ...primary.map((m) => ({
+      muscle: m,
+      role: 'primary' as const,
+      sets: primarySetCount.get(m) ?? 0,
+    })),
+    ...secondary.map((m) => ({
+      muscle: m,
+      role: 'secondary' as const,
+      sets: secondarySetCount.get(m) ?? 0,
+    })),
+  ].sort((a, b) => {
+    if (a.role !== b.role) return a.role === 'primary' ? -1 : 1;
+    return b.sets - a.sets;
+  });
+
+  return {
+    primary,
+    secondary,
+    intensityByMuscle,
+    muscleTags,
+  };
 }

@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowLeft, BarChart3, History, Info, Pencil, Trophy } from 'lucide-react';
+import { ArrowLeft, BarChart3, History, Info, Pencil, Trash2, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -13,6 +13,7 @@ import {
 } from 'recharts';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { MuscleBodyMap } from '../../components/ui/MuscleBodyMap';
 import { exerciseRepo } from '../../data/repositories/exerciseRepo';
@@ -29,6 +30,7 @@ import { formatDecimal, formatDuration } from '../../domain/numbers';
 import { getSetDisplayLabel } from '../../domain/previousPairing';
 import { extractExercisePRSummary } from '../../domain/prEngine';
 import { EQUIPMENT_LABELS, MUSCLE_LABELS, TRACKING_TYPE_LABELS } from '../../domain/types';
+import { useAppUiStore } from '../../stores/useAppUiStore';
 import { ExerciseFormSheet } from './ExerciseFormSheet';
 
 type DetailTab = 'progress' | 'history' | 'info';
@@ -36,9 +38,11 @@ type DetailTab = 'progress' | 'history' | 'info';
 export function ExerciseDetailPage() {
   const { exerciseId } = useParams();
   const navigate = useNavigate();
+  const pushToast = useAppUiStore((s) => s.pushToast);
 
   const [tab, setTab] = useState<DetailTab>('progress');
   const [editOpen, setEditOpen] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   const exercise = useLiveQuery(async () => {
     if (!exerciseId) return undefined;
@@ -241,10 +245,18 @@ export function ExerciseDetailPage() {
           Back
         </button>
 
-        <Button size="sm" variant="secondary" onClick={() => setEditOpen(true)}>
-          <Pencil className="h-3.5 w-3.5" />
-          Edit
-        </Button>
+        <div className="flex items-center gap-2">
+          {exercise.isCustom && (
+            <Button size="sm" variant="danger" onClick={() => setDeleteConfirmOpen(true)}>
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
+            </Button>
+          )}
+          <Button size="sm" variant="secondary" onClick={() => setEditOpen(true)}>
+            <Pencil className="h-3.5 w-3.5" />
+            Edit
+          </Button>
+        </div>
       </div>
 
       <div>
@@ -395,8 +407,11 @@ export function ExerciseDetailPage() {
                 className="w-full rounded-2xl border border-white/[0.08] bg-[#121217] p-4 text-left hover:bg-[#16161D] cursor-pointer"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-sm text-[#F4F4F7]">{s.workoutName}</span>
-                  <span className="text-xs text-[#8E8EA0]">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="truncate font-bold text-sm text-[#F4F4F7]">{s.workoutName}</span>
+                    {s.exercise.isUnilateral && <Badge tone="cyan">R/L</Badge>}
+                  </div>
+                  <span className="shrink-0 text-xs text-[#8E8EA0]">
                     {new Date(s.startedAt).toLocaleDateString('en-US', {
                       month: 'short',
                       day: 'numeric',
@@ -410,6 +425,12 @@ export function ExerciseDetailPage() {
                     .filter((item) => item.completed)
                     .map((setItem, idx, arr) => {
                       const label = getSetDisplayLabel(arr, idx);
+                      const sideTint =
+                        setItem.setType === 'working' && setItem.side === 'R'
+                          ? 'bg-[#3B82F6]/15 text-[#60A5FA]'
+                          : setItem.setType === 'working' && setItem.side === 'L'
+                            ? 'bg-[#38BDF8]/15 text-[#38BDF8]'
+                            : 'bg-[#1B1B24] text-[#C4C4D0]';
                       const effort =
                         setItem.rpe !== null ? ` · ${formatEffortBadge(setItem.rpe, effortScale)}` : '';
                       let summary = '';
@@ -440,7 +461,9 @@ export function ExerciseDetailPage() {
                           className="flex items-center justify-between text-xs tabular-nums"
                         >
                           <div className="flex items-center gap-2">
-                            <span className="inline-flex h-5 w-5 items-center justify-center rounded bg-[#1B1B24] text-[10px] font-bold text-[#C4C4D0]">
+                            <span
+                              className={`inline-flex h-5 min-w-[26px] items-center justify-center rounded px-1 text-[10px] font-bold ${sideTint}`}
+                            >
                               {label}
                             </span>
                             <span className="font-medium text-[#F4F4F7]">{summary}</span>
@@ -513,6 +536,21 @@ export function ExerciseDetailPage() {
         open={editOpen}
         onClose={() => setEditOpen(false)}
         editingExercise={exercise}
+        onDeleted={() => navigate('/exercises', { replace: true })}
+      />
+
+      <ConfirmDialog
+        open={deleteConfirmOpen}
+        title="Delete Custom Exercise?"
+        description={`"${exercise.name}" will be removed from your exercise library. Logged history remains intact.`}
+        confirmLabel="Delete"
+        onConfirm={async () => {
+          await exerciseRepo.softDelete(exercise.id);
+          pushToast(`Deleted "${exercise.name}"`, 'info');
+          setDeleteConfirmOpen(false);
+          navigate('/exercises', { replace: true });
+        }}
+        onCancel={() => setDeleteConfirmOpen(false)}
       />
     </div>
   );

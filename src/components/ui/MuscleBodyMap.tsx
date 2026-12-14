@@ -219,3 +219,82 @@ export function MuscleBodyMap({
     </div>
   );
 }
+
+interface MuscleBodyMiniProps {
+  primary: AnatomicalMuscle[];
+  secondary?: AnatomicalMuscle[];
+  intensityByMuscle?: Partial<Record<AnatomicalMuscle, number>>;
+  heightClass?: string;
+}
+
+export function MuscleBodyMini({
+  primary,
+  secondary = [],
+  intensityByMuscle,
+  heightClass = 'h-20',
+}: MuscleBodyMiniProps) {
+  const primarySet = new Set(primary);
+  const secondarySet = new Set(secondary.filter((m) => !primarySet.has(m)));
+
+  const renderMiniPaths = (defs: SplitBodyPath[]) =>
+    defs.map((def) => {
+      const isCosmetic = COSMETIC_SVG_IDS.has(def.id);
+      const muscle = SVG_PATH_TO_MUSCLE[def.id];
+
+      if (isCosmetic || !muscle) {
+        return (
+          <path
+            key={def.id}
+            d={def.path}
+            fill="#171721"
+            stroke="#282836"
+            strokeWidth={0.22}
+            strokeLinejoin="round"
+          />
+        );
+      }
+
+      const isPrimary = primarySet.has(muscle);
+      const isSecondary = secondarySet.has(muscle);
+
+      let fill = '#262634';
+      let fillOpacity = 1;
+      let stroke = '#0B0B10';
+      let strokeOpacity = 1;
+
+      if (isPrimary) {
+        fill = '#3B82F6';
+        fillOpacity = intensityByMuscle?.[muscle] ?? 0.94;
+        stroke = '#60A5FA';
+      } else if (isSecondary) {
+        fill = '#38BDF8';
+        fillOpacity = intensityByMuscle?.[muscle] ?? 0.45;
+        stroke = '#38BDF8';
+        strokeOpacity = 0.6;
+      }
+
+      return (
+        <path
+          key={def.id}
+          d={def.path}
+          fill={fill}
+          fillOpacity={fillOpacity}
+          stroke={stroke}
+          strokeOpacity={strokeOpacity}
+          strokeWidth={0.24}
+          strokeLinejoin="round"
+        />
+      );
+    });
+
+  return (
+    <div className="inline-flex items-center gap-1 rounded-xl border border-white/[0.06] bg-[#0B0B10]/80 px-1.5 py-1.5">
+      <svg viewBox="0 0 35 93" className={`${heightClass} w-auto`} aria-hidden="true">
+        {renderMiniPaths(SPLIT_FRONT_PATHS)}
+      </svg>
+      <svg viewBox="37 0 35 93" className={`${heightClass} w-auto`} aria-hidden="true">
+        {renderMiniPaths(SPLIT_BACK_PATHS)}
+      </svg>
+    </div>
+  );
+}

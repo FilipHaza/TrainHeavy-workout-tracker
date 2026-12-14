@@ -8,6 +8,8 @@ export type TrackingType =
 
 export type SetType = 'warmup' | 'working' | 'dropset' | 'failure';
 
+export type SetSide = 'R' | 'L';
+
 export type EffortScale = 'rpe' | 'rir';
 
 export type PRType = 'weight' | '1rm' | 'reps' | 'duration' | 'volume';
@@ -79,6 +81,7 @@ export interface TemplateExercise {
   supersetGroupId: string | null;
   restSecOverride: number | null;
   notes: string;
+  isUnilateral?: boolean;
   sets: TemplateSetBlueprint[];
 }
 
@@ -93,6 +96,8 @@ export interface Template extends SyncMetadata {
 export interface WorkoutSet {
   id: string;
   setType: SetType;
+  side?: SetSide;
+  pairId?: string;
   /**
    * weight_reps: total external load in kg.
    * weighted_bodyweight / weighted_duration: added load (+kg).
@@ -117,6 +122,7 @@ export interface WorkoutExercise {
   supersetGroupId: string | null;
   restSecOverride: number | null;
   notes: string;
+  isUnilateral?: boolean;
   sets: WorkoutSet[];
 }
 

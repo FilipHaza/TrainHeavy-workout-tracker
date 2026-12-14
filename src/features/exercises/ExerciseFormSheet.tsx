@@ -1,6 +1,8 @@
+import { Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { BottomSheet } from '../../components/ui/BottomSheet';
 import { Button } from '../../components/ui/Button';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { NumericInput } from '../../components/ui/NumericInput';
 import { exerciseRepo } from '../../data/repositories/exerciseRepo';
 import {
@@ -21,6 +23,7 @@ interface ExerciseFormSheetProps {
   onClose: () => void;
   editingExercise?: Exercise | null;
   onSaved?: (exercise: Exercise) => void;
+  onDeleted?: () => void;
 }
 
 const TRACKING_TYPES: TrackingType[] = [
@@ -40,8 +43,10 @@ export function ExerciseFormSheet({
   onClose,
   editingExercise,
   onSaved,
+  onDeleted,
 }: ExerciseFormSheetProps) {
   const pushToast = useAppUiStore((s) => s.pushToast);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   const [name, setName] = useState('');
   const [category, setCategory] = useState<ExerciseCategory>('strength');
@@ -291,7 +296,35 @@ export function ExerciseFormSheet({
             {saving ? 'Saving...' : editingExercise ? 'Save Changes' : 'Create Exercise'}
           </Button>
         </div>
+
+        {editingExercise?.isCustom && (
+          <Button
+            type="button"
+            variant="danger"
+            className="w-full"
+            onClick={() => setDeleteConfirmOpen(true)}
+          >
+            <Trash2 className="h-4 w-4" />
+            Delete Custom Exercise
+          </Button>
+        )}
       </form>
+
+      <ConfirmDialog
+        open={deleteConfirmOpen}
+        title="Delete Custom Exercise?"
+        description={`"${editingExercise?.name ?? ''}" will be removed from your exercise library. Logged history remains intact.`}
+        confirmLabel="Delete"
+        onConfirm={async () => {
+          if (!editingExercise) return;
+          await exerciseRepo.softDelete(editingExercise.id);
+          pushToast(`Deleted "${editingExercise.name}"`, 'info');
+          setDeleteConfirmOpen(false);
+          onClose();
+          onDeleted?.();
+        }}
+        onCancel={() => setDeleteConfirmOpen(false)}
+      />
     </BottomSheet>
   );
 }

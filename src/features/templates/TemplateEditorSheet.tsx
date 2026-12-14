@@ -1,10 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowDown, ArrowUp, Link2, Plus, Trash2, Unlink } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BottomSheet } from '../../components/ui/BottomSheet';
 import { Button } from '../../components/ui/Button';
+import { MuscleBodyMap } from '../../components/ui/MuscleBodyMap';
 import { db } from '../../data/db';
 import { templateRepo } from '../../data/repositories/templateRepo';
+import { computeTemplateMuscles } from '../../domain/muscles';
 import type { Exercise, SetType, Template, TemplateExercise } from '../../domain/types';
 import { generateId } from '../../lib/id';
 import { computeSupersetMeta } from '../../lib/supersets';
@@ -79,6 +81,11 @@ export function TemplateEditorSheet({ open, onClose, editingTemplate }: Template
 
   const supersetMeta = computeSupersetMeta(exercises);
 
+  const templateMuscles = useMemo(() => {
+    if (!exerciseLib || exercises.length === 0) return null;
+    return computeTemplateMuscles({ exercises }, exerciseLib);
+  }, [exercises, exerciseLib]);
+
   const handleAddExercises = (picked: Exercise[]) => {
     const additions: TemplateExercise[] = picked.map((ex) => ({
       id: generateId(),
@@ -86,6 +93,7 @@ export function TemplateEditorSheet({ open, onClose, editingTemplate }: Template
       supersetGroupId: null,
       restSecOverride: ex.defaultRestSec,
       notes: '',
+      isUnilateral: false,
       sets: [
         { id: generateId(), setType: 'working', targetReps: null, targetDurationSec: null },
         { id: generateId(), setType: 'working', targetReps: null, targetDurationSec: null },
@@ -93,6 +101,12 @@ export function TemplateEditorSheet({ open, onClose, editingTemplate }: Template
       ],
     }));
     setExercises((prev) => [...prev, ...additions]);
+  };
+
+  const toggleUnilateral = (exIdx: number) => {
+    setExercises((prev) =>
+      prev.map((ex, i) => (i === exIdx ? { ...ex, isUnilateral: !ex.isUnilateral } : ex)),
+    );
   };
 
   const moveExercise = (idx: number, dir: -1 | 1) => {
@@ -296,6 +310,23 @@ export function TemplateEditorSheet({ open, onClose, editingTemplate }: Template
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
+                          onClick={() => toggleUnilateral(exIdx)}
+                          title={
+                            tEx.isUnilateral
+                              ? 'Unilateral (R & L pairs per set)'
+                              : 'Bilateral (single set)'
+                          }
+                          aria-label={`Toggle unilateral mode for ${meta?.name ?? 'exercise'}`}
+                          className={`h-7 rounded-lg border px-2 text-[11px] font-bold cursor-pointer transition-colors ${
+                            tEx.isUnilateral
+                              ? 'border-[#38BDF8]/50 bg-[#38BDF8]/15 text-[#38BDF8]'
+                              : 'border-white/[0.08] bg-[#121217] text-[#8E8EA0] hover:text-[#F4F4F7]'
+                          }`}
+                        >
+                          {tEx.isUnilateral ? 'R/L' : 'Bi'}
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => moveExercise(exIdx, -1)}
                           disabled={exIdx === 0}
                           aria-label="Move up"
@@ -380,6 +411,17 @@ export function TemplateEditorSheet({ open, onClose, editingTemplate }: Template
               })
             )}
           </div>
+
+          {exercises.length > 0 && templateMuscles && (
+            <MuscleBodyMap
+              compact
+              primary={templateMuscles.primary}
+              secondary={templateMuscles.secondary}
+              intensityByMuscle={templateMuscles.intensityByMuscle}
+              muscleTags={templateMuscles.muscleTags}
+              title="Template Muscle Coverage"
+            />
+          )}
 
           <div className="flex gap-2.5 pt-2">
             <Button variant="secondary" className="flex-1" onClick={onClose}>

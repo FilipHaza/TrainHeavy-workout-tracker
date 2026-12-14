@@ -1,29 +1,35 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronRight, Dumbbell, Plus, Search } from 'lucide-react';
+import { ChevronRight, Dumbbell, Plus, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { db } from '../../data/db';
+import { exerciseRepo } from '../../data/repositories/exerciseRepo';
 import {
   EQUIPMENT_LABELS,
   MUSCLE_LABELS,
   MUSCLE_OPTGROUPS,
   TRACKING_TYPE_LABELS,
+  type Exercise,
   type ExerciseCategory,
   type MuscleGroup,
 } from '../../domain/types';
+import { useAppUiStore } from '../../stores/useAppUiStore';
 import { ExerciseFormSheet } from './ExerciseFormSheet';
 
 type FilterChip = 'all' | ExerciseCategory | 'custom';
 
 export function ExercisesPage() {
   const navigate = useNavigate();
+  const pushToast = useAppUiStore((s) => s.pushToast);
   const [search, setSearch] = useState('');
   const [chip, setChip] = useState<FilterChip>('all');
   const [muscleFilter, setMuscleFilter] = useState<'all' | MuscleGroup>('all');
   const [createOpen, setCreateOpen] = useState(false);
+  const [deletingExercise, setDeletingExercise] = useState<Exercise | null>(null);
 
   const exercises = useLiveQuery(async () => {
     const all = await db.exercises.toArray();
@@ -128,13 +134,15 @@ export function ExercisesPage() {
       ) : (
         <div className="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121217]">
           {filtered.map((ex) => (
-            <button
+            <div
               key={ex.id}
-              type="button"
-              onClick={() => navigate(`/exercises/${ex.id}`)}
-              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-white/[0.03] active:bg-white/[0.05] cursor-pointer transition-colors"
+              className="flex w-full items-center justify-between gap-2 px-4 py-3 hover:bg-white/[0.03] transition-colors"
             >
-              <div className="min-w-0">
+              <button
+                type="button"
+                onClick={() => navigate(`/exercises/${ex.id}`)}
+                className="min-w-0 flex-1 text-left cursor-pointer"
+              >
                 <div className="flex items-center gap-2">
                   <span className="truncate text-sm font-semibold text-[#F4F4F7]">{ex.name}</span>
                   {ex.isCustom && <Badge tone="cyan">Custom</Badge>}
@@ -146,14 +154,48 @@ export function ExercisesPage() {
                   <span>·</span>
                   <span className="text-[#60A5FA]">{TRACKING_TYPE_LABELS[ex.trackingType]}</span>
                 </div>
+              </button>
+
+              <div className="flex shrink-0 items-center gap-1">
+                {ex.isCustom && (
+                  <button
+                    type="button"
+                    aria-label={`Delete ${ex.name}`}
+                    onClick={() => setDeletingExercise(ex)}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-[#EF4444]/15 hover:text-[#F87171] cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label={`Open ${ex.name}`}
+                  onClick={() => navigate(`/exercises/${ex.id}`)}
+                  className="flex h-8 w-6 items-center justify-center text-[#555568] hover:text-[#F4F4F7] cursor-pointer"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
               </div>
-              <ChevronRight className="h-4 w-4 shrink-0 text-[#555568]" />
-            </button>
+            </div>
           ))}
         </div>
       )}
 
       <ExerciseFormSheet open={createOpen} onClose={() => setCreateOpen(false)} />
+
+      <ConfirmDialog
+        open={Boolean(deletingExercise)}
+        title="Delete Custom Exercise?"
+        description={`"${deletingExercise?.name ?? ''}" will be removed from your exercise library. Logged history remains intact.`}
+        confirmLabel="Delete"
+        onConfirm={async () => {
+          if (!deletingExercise) return;
+          await exerciseRepo.softDelete(deletingExercise.id);
+          pushToast(`Deleted "${deletingExercise.name}"`, 'info');
+          setDeletingExercise(null);
+        }}
+        onCancel={() => setDeletingExercise(null)}
+      />
     </div>
   );
 }

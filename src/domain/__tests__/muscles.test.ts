@@ -6,11 +6,12 @@ import {
   BODY_MUSCLE_SVG_MAP,
   COSMETIC_SVG_IDS,
   computeExerciseMuscles,
+  computeTemplateMuscles,
   computeWorkoutMuscles,
   computeWorkoutsMuscles,
   normalizeExerciseMuscles,
 } from '../muscles';
-import type { Workout } from '../types';
+import type { Template, Workout } from '../types';
 
 describe('granular 18-muscle taxonomy & custom split body-muscles SVG mapping', () => {
   const exerciseMap = new Map(SEED_EXERCISES.map((e) => [e.id, e]));
@@ -154,5 +155,83 @@ describe('granular 18-muscle taxonomy & custom split body-muscles SVG mapping', 
     expect(weekly.primary).toEqual(expect.arrayContaining(['upper_chest', 'lats']));
     expect(weekly.secondary).toEqual(expect.arrayContaining(['upper_back', 'biceps', 'forearms']));
     expect(weekly.muscleTags.find((t) => t.muscle === 'lats')?.sets).toBe(2);
+  });
+
+  it('computes template muscle breakdown and counts unilateral R/L pairs as 1 logical set per pair', () => {
+    const tpl: Pick<Template, 'exercises'> = {
+      exercises: [
+        {
+          id: 't1',
+          exerciseId: 'ex-incline-bench-barbell',
+          supersetGroupId: null,
+          restSecOverride: null,
+          notes: '',
+          sets: [
+            { id: 'ts1', setType: 'warmup', targetReps: null, targetDurationSec: null },
+            { id: 'ts2', setType: 'working', targetReps: null, targetDurationSec: null },
+            { id: 'ts3', setType: 'working', targetReps: null, targetDurationSec: null },
+          ],
+        },
+        {
+          id: 't2',
+          exerciseId: 'ex-back-extension',
+          supersetGroupId: null,
+          restSecOverride: null,
+          notes: '',
+          sets: [{ id: 'ts4', setType: 'working', targetReps: null, targetDurationSec: null }],
+        },
+      ],
+    };
+
+    const tplMuscles = computeTemplateMuscles(tpl, exerciseMap);
+    expect(tplMuscles.primary).toEqual(['upper_chest', 'lower_back']);
+    expect(tplMuscles.muscleTags.find((t) => t.muscle === 'upper_chest')?.sets).toBe(2);
+    expect(tplMuscles.muscleTags.find((t) => t.muscle === 'lower_back')?.sets).toBe(1);
+
+    const unilateralWorkout: Pick<Workout, 'exercises'> = {
+      exercises: [
+        {
+          id: 'wex-uni',
+          exerciseId: 'ex-dumbbell-row',
+          exerciseNameSnapshot: 'Single-Arm Dumbbell Row',
+          trackingTypeSnapshot: 'weight_reps',
+          supersetGroupId: null,
+          restSecOverride: null,
+          notes: '',
+          isUnilateral: true,
+          sets: [
+            {
+              id: 'ur1',
+              setType: 'working',
+              side: 'R',
+              pairId: 'pair-1',
+              weightKg: 30,
+              reps: 10,
+              durationSec: null,
+              rpe: 8,
+              completed: true,
+              completedAt: null,
+              prFlags: [],
+            },
+            {
+              id: 'ul1',
+              setType: 'working',
+              side: 'L',
+              pairId: 'pair-1',
+              weightKg: 30,
+              reps: 10,
+              durationSec: null,
+              rpe: 8,
+              completed: true,
+              completedAt: null,
+              prFlags: [],
+            },
+          ],
+        },
+      ],
+    };
+
+    const uniMuscles = computeWorkoutMuscles(unilateralWorkout, exerciseMap);
+    expect(uniMuscles.muscleTags.find((t) => t.muscle === 'lats')?.sets).toBe(1);
   });
 });

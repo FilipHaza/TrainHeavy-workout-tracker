@@ -15,6 +15,8 @@ interface SetRowProps {
   effortScale: EffortScale;
   priorBaseline: ExerciseBaseline;
   canDelete: boolean;
+  isUnilateral?: boolean;
+  deleteLabel?: string;
   onChange: (updated: WorkoutSet) => void;
   onDelete: () => void;
   onToggleComplete: (nextCompleted: boolean) => void;
@@ -35,6 +37,8 @@ export function SetRow({
   effortScale,
   priorBaseline,
   canDelete,
+  isUnilateral = false,
+  deleteLabel,
   onChange,
   onDelete,
   onToggleComplete,
@@ -116,6 +120,15 @@ export function SetRow({
   const effortValue =
     set.rpe !== null ? Number(formatEffortValue(set.rpe, effortScale)) : null;
 
+  const setBadgeStyle =
+    set.setType === 'working' && set.side === 'R'
+      ? 'bg-[#3B82F6]/15 text-[#60A5FA] border-[#3B82F6]/35'
+      : set.setType === 'working' && set.side === 'L'
+        ? 'bg-[#38BDF8]/15 text-[#38BDF8] border-[#38BDF8]/35'
+        : SET_TYPE_STYLES[set.setType];
+
+  const badgeColWidth = isUnilateral ? '36px' : '30px';
+
   return (
     <div className="space-y-1.5">
       <div
@@ -125,10 +138,10 @@ export function SetRow({
         style={{
           gridTemplateColumns:
             hasWeightCol && hasRepsCol
-              ? '30px minmax(0,1fr) 54px 46px 42px 44px'
+              ? `${badgeColWidth} minmax(0,1fr) 54px 46px 42px 44px`
               : hasWeightCol && hasDurationCol
-                ? '30px minmax(0,1fr) 54px 52px 42px 44px'
-                : '30px minmax(0,1fr) 62px 44px 44px',
+                ? `${badgeColWidth} minmax(0,1fr) 54px 52px 42px 44px`
+                : `${badgeColWidth} minmax(0,1fr) 62px 44px 44px`,
         }}
       >
         {/* Set type badge */}
@@ -136,9 +149,9 @@ export function SetRow({
           type="button"
           onClick={() => setTypeMenuOpen((v) => !v)}
           aria-label={`Set ${displayLabel} options`}
-          className={`flex h-9 w-[30px] items-center justify-center rounded-lg border text-xs font-bold tabular-nums cursor-pointer ${
-            SET_TYPE_STYLES[set.setType]
-          }`}
+          className={`flex h-9 ${
+            isUnilateral ? 'w-[36px]' : 'w-[30px]'
+          } items-center justify-center rounded-lg border text-xs font-bold tabular-nums cursor-pointer ${setBadgeStyle}`}
         >
           {displayLabel}
         </button>
@@ -284,11 +297,11 @@ export function SetRow({
                 setTypeMenuOpen(false);
                 onDelete();
               }}
-              aria-label="Delete set"
+              aria-label={deleteLabel ?? 'Delete set'}
               className="flex h-8 items-center gap-1 rounded-lg bg-[#EF4444]/15 px-2.5 text-[11px] font-semibold text-[#F87171] cursor-pointer"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              Remove
+              {deleteLabel ?? 'Remove'}
             </button>
           )}
         </div>

@@ -12,6 +12,7 @@ import type {
   WorkoutExercise,
   WorkoutSet,
 } from '../../domain/types';
+import { createUnilateralPair, groupUnilateralSets } from '../../domain/unilateral';
 import { generateId, nowIso } from '../../lib/id';
 import { settingsRepo } from './settingsRepo';
 
@@ -24,8 +25,11 @@ export function hasWorkoutDivergedFromTemplate(workout: Workout, template: Templ
     const tEx = template.exercises[i];
     if (wEx.exerciseId !== tEx.exerciseId) return true;
     if ((wEx.supersetGroupId ?? null) !== (tEx.supersetGroupId ?? null)) return true;
+    if (Boolean(wEx.isUnilateral) !== Boolean(tEx.isUnilateral)) return true;
 
-    const wSetTypes = wEx.sets.map((s) => s.setType);
+    const wSetTypes = wEx.isUnilateral
+      ? groupUnilateralSets(wEx.sets).map((g) => g.sets[0].setType)
+      : wEx.sets.map((s) => s.setType);
     const tSetTypes = tEx.sets.map((s) => s.setType);
     if (wSetTypes.length !== tSetTypes.length) return true;
     for (let j = 0; j < wSetTypes.length; j += 1) {
@@ -42,12 +46,20 @@ export function workoutToTemplateExercises(workout: Workout): TemplateExercise[]
     supersetGroupId: ex.supersetGroupId,
     restSecOverride: ex.restSecOverride,
     notes: ex.notes,
-    sets: ex.sets.map((s) => ({
-      id: generateId(),
-      setType: s.setType,
-      targetReps: s.reps,
-      targetDurationSec: s.durationSec,
-    })),
+    isUnilateral: Boolean(ex.isUnilateral),
+    sets: ex.isUnilateral
+      ? groupUnilateralSets(ex.sets).map((g) => ({
+          id: generateId(),
+          setType: g.sets[0].setType,
+          targetReps: g.sets[0].reps,
+          targetDurationSec: g.sets[0].durationSec,
+        }))
+      : ex.sets.map((s) => ({
+          id: generateId(),
+          setType: s.setType,
+          targetReps: s.reps,
+          targetDurationSec: s.durationSec,
+        })),
   }));
 }
 
@@ -117,17 +129,20 @@ export const workoutRepo = {
         const meta = exerciseMap.get(tEx.exerciseId);
         if (!meta) return null;
 
-        const sets: WorkoutSet[] = tEx.sets.map((s) => ({
-          id: generateId(),
-          setType: s.setType,
-          weightKg: null,
-          reps: null,
-          durationSec: null,
-          rpe: null,
-          completed: false,
-          completedAt: null,
-          prFlags: [],
-        }));
+        const isUnilateral = Boolean(tEx.isUnilateral);
+        const sets: WorkoutSet[] = isUnilateral
+          ? tEx.sets.flatMap((s) => createUnilateralPair({ setType: s.setType }))
+          : tEx.sets.map((s) => ({
+              id: generateId(),
+              setType: s.setType,
+              weightKg: null,
+              reps: null,
+              durationSec: null,
+              rpe: null,
+              completed: false,
+              completedAt: null,
+              prFlags: [],
+            }));
 
         return {
           id: generateId(),
@@ -137,6 +152,7 @@ export const workoutRepo = {
           supersetGroupId: mapSuperset(tEx.supersetGroupId),
           restSecOverride: tEx.restSecOverride,
           notes: tEx.notes,
+          isUnilateral,
           sets,
         };
       })

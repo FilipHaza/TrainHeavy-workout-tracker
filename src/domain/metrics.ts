@@ -1,4 +1,5 @@
 import type { TrackingType, Workout, WorkoutExercise, WorkoutSet } from './types';
+import { countLogicalSets } from './unilateral';
 
 /**
  * Epley 1RM estimation.
@@ -49,7 +50,7 @@ export function calculateWorkoutTotalVolume(workout: Workout): number {
 
 export function countCompletedWorkingSets(workout: Workout): number {
   return workout.exercises.reduce(
-    (sum, ex) => sum + ex.sets.filter((s) => s.completed && s.setType !== 'warmup').length,
+    (sum, ex) => sum + countLogicalSets(ex.sets.filter((s) => s.completed && s.setType !== 'warmup')),
     0,
   );
 }

@@ -4,10 +4,12 @@ import { useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { MuscleBodyMap, MuscleBodyMini } from '../../components/ui/MuscleBodyMap';
 import { db } from '../../data/db';
 import { templateRepo } from '../../data/repositories/templateRepo';
 import { workoutRepo } from '../../data/repositories/workoutRepo';
-import type { Template } from '../../domain/types';
+import { computeTemplateMuscles } from '../../domain/muscles';
+import { MUSCLE_LABELS, type Template } from '../../domain/types';
 import { useAppUiStore } from '../../stores/useAppUiStore';
 import { TemplateEditorSheet } from '../templates/TemplateEditorSheet';
 
@@ -19,6 +21,7 @@ export function TrainPage() {
   const [editingTemplate, setEditingTemplate] = useState<Template | null>(null);
   const [menuTemplateId, setMenuTemplateId] = useState<string | null>(null);
   const [deletingTemplate, setDeletingTemplate] = useState<Template | null>(null);
+  const [expandedMapId, setExpandedMapId] = useState<string | null>(null);
 
   const activeWorkout = useLiveQuery(async () => {
     return workoutRepo.getActiveWorkout();
@@ -126,13 +129,15 @@ export function TrainPage() {
           <div className="space-y-3">
             {(templates ?? []).map((tpl) => {
               const isMenuOpen = menuTemplateId === tpl.id;
-              const previewNames = tpl.exercises
-                .slice(0, 4)
-                .map((item) => {
-                  const name = exercisesMap?.get(item.exerciseId)?.name ?? 'Exercise';
-                  return `${item.sets.length}× ${name}`;
-                });
+              const isMapExpanded = expandedMapId === tpl.id;
+              const previewItems = tpl.exercises.slice(0, 4).map((item) => ({
+                id: item.id,
+                setsCount: item.sets.length,
+                name: exercisesMap?.get(item.exerciseId)?.name ?? 'Exercise',
+                isUnilateral: Boolean(item.isUnilateral),
+              }));
               const extraCount = Math.max(0, tpl.exercises.length - 4);
+              const tplMuscles = exercisesMap ? computeTemplateMuscles(tpl, exercisesMap) : null;
 
               return (
                 <div
@@ -209,18 +214,70 @@ export function TrainPage() {
                     </div>
                   )}
 
-                  {previewNames.length > 0 && (
-                    <div className="mt-3 space-y-1 border-t border-white/[0.06] pt-2.5 text-xs text-[#8E8EA0]">
-                      {previewNames.map((line, i) => (
-                        <div key={i} className="truncate">
-                          {line}
-                        </div>
-                      ))}
-                      {extraCount > 0 && (
-                        <div className="text-[11px] font-medium text-[#555568]">
-                          +{extraCount} more exercise{extraCount > 1 ? 's' : ''}
-                        </div>
+                  {(previewItems.length > 0 || (tplMuscles && tplMuscles.muscleTags.length > 0)) && (
+                    <div className="mt-3 flex items-start justify-between gap-3 border-t border-white/[0.06] pt-2.5">
+                      <div className="min-w-0 flex-1 space-y-1 text-xs text-[#8E8EA0]">
+                        {previewItems.map((item) => (
+                          <div key={item.id} className="flex items-center gap-1.5 min-w-0">
+                            <span className="truncate">
+                              {item.setsCount}× {item.name}
+                            </span>
+                            {item.isUnilateral && (
+                              <span className="shrink-0 rounded bg-[#38BDF8]/15 px-1 py-0.5 text-[9px] font-bold text-[#38BDF8]">
+                                R/L
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                        {extraCount > 0 && (
+                          <div className="text-[11px] font-medium text-[#555568]">
+                            +{extraCount} more exercise{extraCount > 1 ? 's' : ''}
+                          </div>
+                        )}
+                        {tplMuscles && tplMuscles.primary.length > 0 && (
+                          <div className="flex flex-wrap gap-1 pt-1">
+                            {tplMuscles.primary.slice(0, 4).map((m) => (
+                              <span
+                                key={m}
+                                className="rounded-md bg-[#3B82F6]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[#60A5FA]"
+                              >
+                                {MUSCLE_LABELS[m]}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {tplMuscles && tplMuscles.muscleTags.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedMapId(isMapExpanded ? null : tpl.id)}
+                          aria-label="Toggle template muscle map"
+                          title={isMapExpanded ? 'Collapse muscle map' : 'Expand muscle map'}
+                          className={`shrink-0 rounded-xl transition-all cursor-pointer ${
+                            isMapExpanded ? 'ring-1 ring-[#3B82F6]' : 'hover:opacity-90'
+                          }`}
+                        >
+                          <MuscleBodyMini
+                            primary={tplMuscles.primary}
+                            secondary={tplMuscles.secondary}
+                            intensityByMuscle={tplMuscles.intensityByMuscle}
+                          />
+                        </button>
                       )}
+                    </div>
+                  )}
+
+                  {isMapExpanded && tplMuscles && tplMuscles.muscleTags.length > 0 && (
+                    <div className="mt-3">
+                      <MuscleBodyMap
+                        compact
+                        primary={tplMuscles.primary}
+                        secondary={tplMuscles.secondary}
+                        intensityByMuscle={tplMuscles.intensityByMuscle}
+                        muscleTags={tplMuscles.muscleTags}
+                        title="Muscles Targeted"
+                      />
                     </div>
                   )}
                 </div>

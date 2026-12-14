@@ -1,12 +1,28 @@
+import { lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
-import { ExerciseDetailPage } from './features/exercises/ExerciseDetailPage';
-import { ExercisesPage } from './features/exercises/ExercisesPage';
-import { HistoryPage } from './features/history/HistoryPage';
-import { WorkoutDetailPage } from './features/history/WorkoutDetailPage';
-import { HomePage } from './features/home/HomePage';
-import { SettingsPage } from './features/settings/SettingsPage';
-import { TrainPage } from './features/train/TrainPage';
+
+const HomePage = lazy(() =>
+  import('./features/home/HomePage').then((m) => ({ default: m.HomePage })),
+);
+const TrainPage = lazy(() =>
+  import('./features/train/TrainPage').then((m) => ({ default: m.TrainPage })),
+);
+const HistoryPage = lazy(() =>
+  import('./features/history/HistoryPage').then((m) => ({ default: m.HistoryPage })),
+);
+const WorkoutDetailPage = lazy(() =>
+  import('./features/history/WorkoutDetailPage').then((m) => ({ default: m.WorkoutDetailPage })),
+);
+const ExercisesPage = lazy(() =>
+  import('./features/exercises/ExercisesPage').then((m) => ({ default: m.ExercisesPage })),
+);
+const ExerciseDetailPage = lazy(() =>
+  import('./features/exercises/ExerciseDetailPage').then((m) => ({ default: m.ExerciseDetailPage })),
+);
+const SettingsPage = lazy(() =>
+  import('./features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
 
 export function App() {
   return (

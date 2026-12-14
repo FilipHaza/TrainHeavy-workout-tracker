@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { buildBackupPayload, countWorkoutsSinceBackup, validateBackupPayload, workoutsToCsv } from '../backup';
+import {
+  buildBackupPayload,
+  countWorkoutsSinceBackup,
+  escapeCsvCell,
+  MAX_IMPORT_FILE_BYTES,
+  sanitizeBackupSettings,
+  validateBackupPayload,
+  workoutsToCsv,
+} from '../backup';
 import {
   buildWorkoutsFromCsvRows,
   detectCsvColumnMapping,
@@ -22,6 +30,67 @@ describe('JSON backup & CSV export', () => {
     const check = validateBackupPayload(json);
     expect(check.valid).toBe(true);
     expect(check.stats?.exercises).toBe(3);
+  });
+
+  it('rejects malformed records, oversized payloads, and strips unknown settings keys', () => {
+    // Reject invalid exercise record
+    const badExercise = validateBackupPayload(
+      JSON.stringify({
+        schemaVersion: 2,
+        exercises: [{ id: 'x1', name: 'Bad', trackingType: 'invalid_mode', createdAt: '', updatedAt: '', deletedAt: null }],
+        templates: [],
+        workouts: [],
+        settings: createDefaultSettings(),
+      }),
+    );
+    expect(badExercise.valid).toBe(false);
+    expect(badExercise.error).toContain('exercise record');
+
+    // Reject invalid bodyweight record
+    const badWeight = validateBackupPayload(
+      JSON.stringify({
+        schemaVersion: 2,
+        exercises: [],
+        templates: [],
+        workouts: [],
+        bodyWeightEntries: [
+          { id: 'bw1', date: 'not-a-date', weightKg: -5, note: '', createdAt: '', updatedAt: '', deletedAt: null },
+        ],
+        settings: createDefaultSettings(),
+      }),
+    );
+    expect(badWeight.valid).toBe(false);
+    expect(badWeight.error).toContain('bodyweight entry');
+
+    // Reject oversized text payload
+    const tooLarge = validateBackupPayload('x'.repeat(MAX_IMPORT_FILE_BYTES + 1));
+    expect(tooLarge.valid).toBe(false);
+    expect(tooLarge.error).toContain('size limit');
+
+    // Sanitize unexpected fields and coerce invalid setting values safely
+    const sanitized = sanitizeBackupSettings({
+      effortScale: 'invalid',
+      defaultRestSec: 999999,
+      profileName: 'Filip',
+      heightCm: 182,
+      injectedKey: 'evil',
+    });
+    expect(sanitized.effortScale).toBe('rpe');
+    expect(sanitized.defaultRestSec).toBe(90);
+    expect(sanitized.profileName).toBe('Filip');
+    expect(sanitized.heightCm).toBe(182);
+    expect('injectedKey' in sanitized).toBe(false);
+  });
+
+  it('neutralizes CSV formula injection while keeping numeric cells intact', () => {
+    expect(escapeCsvCell('=SUM(A1:A5)')).toBe("'=SUM(A1:A5)");
+    expect(escapeCsvCell('+cmd|calc')).toBe("'+cmd|calc");
+    expect(escapeCsvCell('-2+3')).toBe("'-2+3");
+    expect(escapeCsvCell('@SUM(1,2)')).toBe('"\'@SUM(1,2)"');
+    // Plain numbers and numeric strings should stay unprefixed
+    expect(escapeCsvCell(82.5)).toBe('82.5');
+    expect(escapeCsvCell('-15')).toBe('-15');
+    expect(escapeCsvCell('82.5')).toBe('82.5');
   });
 
   it('exports completed workouts to RFC 4180 CSV', () => {

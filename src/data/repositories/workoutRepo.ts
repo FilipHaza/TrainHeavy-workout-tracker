@@ -1,6 +1,6 @@
 import { db, type TrainHeavyDB } from '../db';
 import { CURRENT_MUSCLE_TAXONOMY_VERSION } from '../seed';
-import { countWorkoutsSinceBackup } from '../../domain/backup';
+import { countWorkoutsSinceBackup, sanitizeBackupSettings } from '../../domain/backup';
 import { evaluateWorkoutPRs, recomputeAllWorkoutPRs } from '../../domain/prEngine';
 import type { ExerciseHistorySession } from '../../domain/metrics';
 import type {
@@ -364,7 +364,7 @@ export const workoutRepo = {
             await database.bodyWeightEntries.bulkPut(incomingWeights);
           }
           await database.settings.put({
-            ...payload.settings,
+            ...sanitizeBackupSettings(payload.settings),
             id: 'app',
             hasSeededDefaults: true,
             muscleTaxonomyVersion: CURRENT_MUSCLE_TAXONOMY_VERSION,

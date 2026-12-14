@@ -299,37 +299,10 @@ export interface WorkoutMuscleBreakdown {
   muscleTags: MuscleTag[];
 }
 
-export function computeWorkoutsMuscles(
-  workouts: Array<Pick<Workout, 'exercises'>>,
-  exerciseMap: Map<string, Exercise>,
+function finalizeMuscleBreakdown(
+  primarySetCount: Map<AnatomicalMuscle, number>,
+  secondarySetCount: Map<AnatomicalMuscle, number>,
 ): WorkoutMuscleBreakdown {
-  const primarySetCount = new Map<AnatomicalMuscle, number>();
-  const secondarySetCount = new Map<AnatomicalMuscle, number>();
-
-  for (const workout of workouts) {
-    for (const wEx of workout.exercises) {
-      const meta = exerciseMap.get(wEx.exerciseId);
-      if (!meta) continue;
-
-      const workingCompleted = countLogicalSets(
-        wEx.sets.filter((s) => s.completed && s.setType !== 'warmup'),
-      );
-      const anyCompleted = countLogicalSets(wEx.sets.filter((s) => s.completed));
-      const effectiveSets =
-        workingCompleted > 0 ? workingCompleted : anyCompleted > 0 ? anyCompleted : 0;
-
-      if (effectiveSets === 0) continue;
-
-      const { primary, secondary } = computeExerciseMuscles(meta);
-      for (const m of primary) {
-        primarySetCount.set(m, (primarySetCount.get(m) ?? 0) + effectiveSets);
-      }
-      for (const m of secondary) {
-        secondarySetCount.set(m, (secondarySetCount.get(m) ?? 0) + effectiveSets);
-      }
-    }
-  }
-
   const primary: AnatomicalMuscle[] = Array.from(primarySetCount.keys());
   const secondary: AnatomicalMuscle[] = Array.from(secondarySetCount.keys()).filter(
     (m) => !primarySetCount.has(m),
@@ -368,6 +341,40 @@ export function computeWorkoutsMuscles(
     intensityByMuscle,
     muscleTags,
   };
+}
+
+export function computeWorkoutsMuscles(
+  workouts: Array<Pick<Workout, 'exercises'>>,
+  exerciseMap: Map<string, Exercise>,
+): WorkoutMuscleBreakdown {
+  const primarySetCount = new Map<AnatomicalMuscle, number>();
+  const secondarySetCount = new Map<AnatomicalMuscle, number>();
+
+  for (const workout of workouts) {
+    for (const wEx of workout.exercises) {
+      const meta = exerciseMap.get(wEx.exerciseId);
+      if (!meta) continue;
+
+      const workingCompleted = countLogicalSets(
+        wEx.sets.filter((s) => s.completed && s.setType !== 'warmup'),
+      );
+      const anyCompleted = countLogicalSets(wEx.sets.filter((s) => s.completed));
+      const effectiveSets =
+        workingCompleted > 0 ? workingCompleted : anyCompleted > 0 ? anyCompleted : 0;
+
+      if (effectiveSets === 0) continue;
+
+      const { primary, secondary } = computeExerciseMuscles(meta);
+      for (const m of primary) {
+        primarySetCount.set(m, (primarySetCount.get(m) ?? 0) + effectiveSets);
+      }
+      for (const m of secondary) {
+        secondarySetCount.set(m, (secondarySetCount.get(m) ?? 0) + effectiveSets);
+      }
+    }
+  }
+
+  return finalizeMuscleBreakdown(primarySetCount, secondarySetCount);
 }
 
 export function computeWorkoutMuscles(
@@ -400,42 +407,5 @@ export function computeTemplateMuscles(
     }
   }
 
-  const primary: AnatomicalMuscle[] = Array.from(primarySetCount.keys());
-  const secondary: AnatomicalMuscle[] = Array.from(secondarySetCount.keys()).filter(
-    (m) => !primarySetCount.has(m),
-  );
-
-  const maxPrimarySets = Math.max(1, ...Array.from(primarySetCount.values()));
-  const intensityByMuscle: Partial<Record<AnatomicalMuscle, number>> = {};
-
-  for (const [m, count] of primarySetCount.entries()) {
-    const ratio = count / maxPrimarySets;
-    intensityByMuscle[m] = Math.round((0.76 + ratio * 0.24) * 100) / 100;
-  }
-  for (const m of secondary) {
-    intensityByMuscle[m] = 0.45;
-  }
-
-  const muscleTags: MuscleTag[] = [
-    ...primary.map((m) => ({
-      muscle: m,
-      role: 'primary' as const,
-      sets: primarySetCount.get(m) ?? 0,
-    })),
-    ...secondary.map((m) => ({
-      muscle: m,
-      role: 'secondary' as const,
-      sets: secondarySetCount.get(m) ?? 0,
-    })),
-  ].sort((a, b) => {
-    if (a.role !== b.role) return a.role === 'primary' ? -1 : 1;
-    return b.sets - a.sets;
-  });
-
-  return {
-    primary,
-    secondary,
-    intensityByMuscle,
-    muscleTags,
-  };
+  return finalizeMuscleBreakdown(primarySetCount, secondarySetCount);
 }

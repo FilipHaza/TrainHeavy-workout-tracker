@@ -12,8 +12,8 @@ import { db } from '../../data/db';
 import { settingsRepo } from '../../data/repositories/settingsRepo';
 import { templateRepo } from '../../data/repositories/templateRepo';
 import { workoutRepo, workoutToTemplateExercises } from '../../data/repositories/workoutRepo';
-import { formatEffortBadge, formatEffortValue, parseEffortInput } from '../../domain/effort';
-import { calculateWorkoutTotalVolume } from '../../domain/metrics';
+import { formatEffortValue, parseEffortInput } from '../../domain/effort';
+import { calculateWorkoutTotalVolume, formatSetSummary as formatWorkoutSetSummary } from '../../domain/metrics';
 import { computeWorkoutMuscles } from '../../domain/muscles';
 import { formatDecimal, formatDuration } from '../../domain/numbers';
 import { getSetDisplayLabel } from '../../domain/previousPairing';
@@ -107,23 +107,7 @@ export function WorkoutDetailPage() {
   const formatSetSummary = (exIdx: number, sIdx: number): string => {
     const ex = activeData.exercises[exIdx];
     const s = ex.sets[sIdx];
-    const tt = ex.trackingTypeSnapshot;
-    const effort = s.rpe !== null ? ` · ${formatEffortBadge(s.rpe, effortScale)}` : '';
-
-    switch (tt) {
-      case 'weight_reps':
-        return `${formatDecimal(s.weightKg ?? 0)} kg × ${s.reps ?? 0}${effort}`;
-      case 'weighted_bodyweight':
-        return `+${formatDecimal(s.weightKg ?? 0)} kg × ${s.reps ?? 0}${effort}`;
-      case 'assisted_bodyweight':
-        return `-${formatDecimal(s.weightKg ?? 0)} kg × ${s.reps ?? 0}${effort}`;
-      case 'bodyweight_reps':
-        return `BW × ${s.reps ?? 0}${effort}`;
-      case 'duration':
-        return `${formatDuration(s.durationSec)}${effort}`;
-      case 'weighted_duration':
-        return `+${formatDecimal(s.weightKg ?? 0)} kg · ${formatDuration(s.durationSec)}${effort}`;
-    }
+    return formatWorkoutSetSummary(s, ex.trackingTypeSnapshot, effortScale);
   };
 
   return (

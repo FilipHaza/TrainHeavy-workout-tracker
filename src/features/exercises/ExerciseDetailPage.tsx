@@ -19,9 +19,9 @@ import { MuscleBodyMap } from '../../components/ui/MuscleBodyMap';
 import { exerciseRepo } from '../../data/repositories/exerciseRepo';
 import { settingsRepo } from '../../data/repositories/settingsRepo';
 import { workoutRepo } from '../../data/repositories/workoutRepo';
-import { formatEffortBadge } from '../../domain/effort';
 import {
   buildExerciseChartSeries,
+  formatSetSummary,
   getAvailableChartMetrics,
   type ChartMetricKey,
 } from '../../domain/metrics';
@@ -431,29 +431,11 @@ export function ExerciseDetailPage() {
                           : setItem.setType === 'working' && setItem.side === 'L'
                             ? 'bg-[#38BDF8]/15 text-[#38BDF8]'
                             : 'bg-[#1B1B24] text-[#C4C4D0]';
-                      const effort =
-                        setItem.rpe !== null ? ` · ${formatEffortBadge(setItem.rpe, effortScale)}` : '';
-                      let summary = '';
-                      switch (s.exercise.trackingTypeSnapshot) {
-                        case 'weight_reps':
-                          summary = `${formatDecimal(setItem.weightKg ?? 0)} kg × ${setItem.reps ?? 0}${effort}`;
-                          break;
-                        case 'weighted_bodyweight':
-                          summary = `+${formatDecimal(setItem.weightKg ?? 0)} kg × ${setItem.reps ?? 0}${effort}`;
-                          break;
-                        case 'assisted_bodyweight':
-                          summary = `-${formatDecimal(setItem.weightKg ?? 0)} kg × ${setItem.reps ?? 0}${effort}`;
-                          break;
-                        case 'bodyweight_reps':
-                          summary = `BW × ${setItem.reps ?? 0}${effort}`;
-                          break;
-                        case 'duration':
-                          summary = `${formatDuration(setItem.durationSec)}${effort}`;
-                          break;
-                        case 'weighted_duration':
-                          summary = `+${formatDecimal(setItem.weightKg ?? 0)} kg · ${formatDuration(setItem.durationSec)}${effort}`;
-                          break;
-                      }
+                      const summary = formatSetSummary(
+                        setItem,
+                        s.exercise.trackingTypeSnapshot,
+                        effortScale,
+                      );
 
                       return (
                         <div

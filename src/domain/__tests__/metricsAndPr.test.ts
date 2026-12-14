@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildExerciseChartSeries, estimate1RM, getAvailableChartMetrics } from '../metrics';
+import { buildExerciseChartSeries, estimate1RM, formatSetSummary, getAvailableChartMetrics } from '../metrics';
 import { evaluateWorkoutPRs, extractExercisePRSummary, recomputeAllWorkoutPRs } from '../prEngine';
 import type { TrackingType, Workout, WorkoutSet } from '../types';
 
@@ -156,5 +156,26 @@ describe('PR engine', () => {
     const summary = extractExercisePRSummary([r1, r2], 'ex-assisted-pull-up', 'assisted_bodyweight');
     expect(summary.minAssistance?.value).toBe(15);
     expect(summary.best1RM).toBeNull();
+  });
+
+  it('formats set summaries consistently across all 6 tracking types and RPE/RIR scales', () => {
+    expect(
+      formatSetSummary({ weightKg: 82.5, reps: 6, durationSec: null, rpe: 8.5 }, 'weight_reps', 'rpe'),
+    ).toBe('82.5 kg × 6 · @8.5');
+    expect(
+      formatSetSummary({ weightKg: 15, reps: 8, durationSec: null, rpe: 8 }, 'weighted_bodyweight', 'rir'),
+    ).toBe('+15 kg × 8 · 2 RIR');
+    expect(
+      formatSetSummary({ weightKg: 20, reps: 10, durationSec: null, rpe: null }, 'assisted_bodyweight', 'rpe'),
+    ).toBe('-20 kg × 10');
+    expect(
+      formatSetSummary({ weightKg: null, reps: 12, durationSec: null, rpe: null }, 'bodyweight_reps', 'rpe'),
+    ).toBe('BW × 12');
+    expect(
+      formatSetSummary({ weightKg: null, reps: null, durationSec: 75, rpe: null }, 'duration', 'rpe'),
+    ).toBe('1:15');
+    expect(
+      formatSetSummary({ weightKg: 10, reps: null, durationSec: 45, rpe: 9 }, 'weighted_duration', 'rpe'),
+    ).toBe('+10 kg · 45s · @9');
   });
 });

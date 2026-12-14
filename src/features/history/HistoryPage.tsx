@@ -6,19 +6,12 @@ import { Badge } from '../../components/ui/Badge';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { workoutRepo } from '../../data/repositories/workoutRepo';
+import { toLocalDateKey } from '../../domain/calendar';
 import { calculateWorkoutTotalVolume, countCompletedWorkingSets } from '../../domain/metrics';
 import { formatDecimal, formatDuration } from '../../domain/numbers';
 import type { Workout } from '../../domain/types';
 import { countLogicalSets } from '../../domain/unilateral';
 import { useAppUiStore } from '../../stores/useAppUiStore';
-
-function toLocalDateKey(iso: string): string {
-  const d = new Date(iso);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
 
 export function HistoryPage() {
   const navigate = useNavigate();

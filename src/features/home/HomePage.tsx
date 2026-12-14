@@ -1,25 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import {
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  Flame,
-  Pencil,
-  Plus,
-  Scale,
-  User,
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock, Flame, User } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { Button } from '../../components/ui/Button';
 import { MuscleBodyMap } from '../../components/ui/MuscleBodyMap';
 import { db } from '../../data/db';
@@ -32,6 +14,7 @@ import { computeWorkoutsMuscles } from '../../domain/muscles';
 import { formatDecimal, formatDuration } from '../../domain/numbers';
 import type { BodyWeightEntry, Workout } from '../../domain/types';
 import { useAppUiStore } from '../../stores/useAppUiStore';
+import { BodyweightSection } from './BodyweightSection';
 import { LogWeightSheet } from './LogWeightSheet';
 import { ProfileSheet } from './ProfileSheet';
 
@@ -44,7 +27,6 @@ export function HomePage() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [weightSheetOpen, setWeightSheetOpen] = useState(false);
   const [editingWeight, setEditingWeight] = useState<BodyWeightEntry | null>(null);
-  const [showAllWeights, setShowAllWeights] = useState(false);
 
   const settings = useLiveQuery(async () => settingsRepo.get(), []);
   const activeWorkout = useLiveQuery(async () => workoutRepo.getActiveWorkout(), []);
@@ -85,20 +67,6 @@ export function HomePage() {
     return workoutsByDay.get(selectedDayKey) ?? [];
   }, [selectedDayKey, workoutsByDay]);
 
-  const weightChartData = useMemo(() => {
-    if (!bodyWeights || bodyWeights.length === 0) return [];
-    return [...bodyWeights]
-      .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt))
-      .slice(-20)
-      .map((entry) => ({
-        label: new Date(`${entry.date}T12:00:00`).toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-        }),
-        weight: entry.weightKg,
-      }));
-  }, [bodyWeights]);
-
   const latestWeight = bodyWeights?.[0] ?? null;
   const previousWeight = bodyWeights?.[1] ?? null;
   const weightDelta =
@@ -107,9 +75,6 @@ export function HomePage() {
       : null;
 
   const totalWorkouts = completedWorkouts?.length ?? 0;
-  const displayedWeights = showAllWeights
-    ? (bodyWeights ?? [])
-    : (bodyWeights ?? []).slice(0, 5);
 
   const handleQuickTrain = () => {
     if (activeWorkout) {
@@ -345,136 +310,19 @@ export function HomePage() {
       )}
 
       {/* My Profile & Bodyweight Tracker */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[#121217] p-4 space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Scale className="h-4 w-4 text-[#3B82F6]" />
-            <div>
-              <h2 className="text-sm font-bold text-[#F4F4F7]">Profile &amp; Bodyweight</h2>
-              <p className="text-[11px] text-[#8E8EA0]">
-                {settings?.heightCm ? `${settings.heightCm} cm` : 'Set height'}
-                {settings?.targetWeightKg
-                  ? ` · Goal: ${formatDecimal(settings.targetWeightKg)} kg`
-                  : ''}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <Button size="sm" variant="secondary" onClick={() => setProfileOpen(true)}>
-              <Pencil className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => {
-                setEditingWeight(null);
-                setWeightSheetOpen(true);
-              }}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Weight
-            </Button>
-          </div>
-        </div>
-
-        {/* Bodyweight trend chart */}
-        {weightChartData.length >= 2 && (
-          <div className="h-44 w-full pt-1">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={weightChartData} margin={{ top: 8, right: 8, left: -12, bottom: 2 }}>
-                <defs>
-                  <linearGradient id="bwArea" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#10B981" stopOpacity={0.32} />
-                    <stop offset="100%" stopColor="#10B981" stopOpacity={0.02} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fill: '#8E8EA0', fontSize: 10 }}
-                  tickMargin={6}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fill: '#8E8EA0', fontSize: 10 }}
-                  tickMargin={4}
-                  axisLine={false}
-                  tickLine={false}
-                  domain={['auto', 'auto']}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#1B1B24',
-                    border: '1px solid rgba(255,255,255,0.1)',
-                    borderRadius: '12px',
-                    fontSize: '12px',
-                    color: '#F4F4F7',
-                  }}
-                  formatter={(val: number | string) => [`${val} kg`, 'Bodyweight']}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="weight"
-                  stroke="#10B981"
-                  strokeWidth={2}
-                  fill="url(#bwArea)"
-                  dot={{ r: 3, fill: '#10B981', stroke: '#09090B', strokeWidth: 1.5 }}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-
-        {/* Weight Entries List */}
-        {!bodyWeights || bodyWeights.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-white/[0.1] bg-[#1B1B24]/30 px-4 py-5 text-center text-xs text-[#8E8EA0]">
-            No bodyweight entries yet. Tap <strong className="text-[#F4F4F7]">+ Weight</strong> to
-            track your weight trend.
-          </div>
-        ) : (
-          <div className="space-y-1.5">
-            {displayedWeights.map((entry) => (
-              <button
-                key={entry.id}
-                type="button"
-                onClick={() => {
-                  setEditingWeight(entry);
-                  setWeightSheetOpen(true);
-                }}
-                className="flex w-full items-center justify-between gap-3 rounded-xl bg-[#1B1B24]/60 px-3 py-2 text-left hover:bg-[#1B1B24] cursor-pointer transition-colors"
-              >
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold tabular-nums text-[#F4F4F7]">
-                    {new Date(`${entry.date}T12:00:00`).toLocaleDateString('en-US', {
-                      weekday: 'short',
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric',
-                    })}
-                  </div>
-                  {entry.note && (
-                    <div className="truncate text-[11px] text-[#8E8EA0]">{entry.note}</div>
-                  )}
-                </div>
-                <span className="shrink-0 text-sm font-extrabold tabular-nums text-[#10B981]">
-                  {formatDecimal(entry.weightKg)} kg
-                </span>
-              </button>
-            ))}
-
-            {bodyWeights.length > 5 && (
-              <button
-                type="button"
-                onClick={() => setShowAllWeights((v) => !v)}
-                className="w-full py-1.5 text-center text-xs font-semibold text-[#60A5FA] cursor-pointer"
-              >
-                {showAllWeights ? 'Show less' : `Show all (${bodyWeights.length})`}
-              </button>
-            )}
-          </div>
-        )}
-      </section>
+      <BodyweightSection
+        settings={settings}
+        bodyWeights={bodyWeights}
+        onEditProfile={() => setProfileOpen(true)}
+        onAddWeight={() => {
+          setEditingWeight(null);
+          setWeightSheetOpen(true);
+        }}
+        onEditWeight={(entry) => {
+          setEditingWeight(entry);
+          setWeightSheetOpen(true);
+        }}
+      />
 
       {settings && (
         <ProfileSheet open={profileOpen} onClose={() => setProfileOpen(false)} settings={settings} />

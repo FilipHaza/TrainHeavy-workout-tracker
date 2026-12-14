@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { db } from '../../data/db';
 import { settingsRepo } from '../../data/repositories/settingsRepo';
@@ -10,6 +10,7 @@ import { ActiveWorkoutView } from '../../features/train/ActiveWorkoutView';
 import { acquireWakeLock, requestPersistentStorage } from '../../lib/pwa';
 import { useAppUiStore } from '../../stores/useAppUiStore';
 import { useRestTimerStore } from '../../stores/useRestTimerStore';
+import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { ToastContainer } from '../ui/ToastContainer';
 import { ActiveWorkoutBar } from './ActiveWorkoutBar';
 import { BottomNav } from './BottomNav';
@@ -121,7 +122,17 @@ export function AppShell() {
             : 'pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))]'
         }`}
       >
-        <Outlet />
+        <ErrorBoundary resetKey={pathname}>
+          <Suspense
+            fallback={
+              <div className="flex min-h-[40dvh] items-center justify-center text-xs font-semibold text-[#8E8EA0]">
+                Loading...
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
+        </ErrorBoundary>
       </main>
 
       {activeWorkout && isWorkoutMinimized && <ActiveWorkoutBar workout={activeWorkout} />}

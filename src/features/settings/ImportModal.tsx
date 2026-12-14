@@ -6,7 +6,11 @@ import { BottomSheet } from '../../components/ui/BottomSheet';
 import { Button } from '../../components/ui/Button';
 import { db } from '../../data/db';
 import { workoutRepo } from '../../data/repositories/workoutRepo';
-import { validateBackupPayload, type BackupValidationResult } from '../../domain/backup';
+import {
+  MAX_IMPORT_FILE_BYTES,
+  validateBackupPayload,
+  type BackupValidationResult,
+} from '../../domain/backup';
 import {
   ARROW_AI_EXTRACTION_PROMPT,
   buildWorkoutsFromCsvRows,
@@ -19,6 +23,7 @@ import {
 import { parseDecimalInput } from '../../domain/numbers';
 import { TRACKING_TYPE_LABELS, type TrackingType } from '../../domain/types';
 import { useAppUiStore } from '../../stores/useAppUiStore';
+import { JsonBackupImportTab } from './JsonBackupImportTab';
 
 interface ImportModalProps {
   open: boolean;
@@ -89,8 +94,22 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
 
   const handleJsonFile = async (file: File | undefined) => {
     if (!file) return;
-    const text = await file.text();
-    setJsonValidation(validateBackupPayload(text));
+    if (file.size > MAX_IMPORT_FILE_BYTES) {
+      setJsonValidation({
+        valid: false,
+        error: 'Backup file exceeds the 20 MB size limit.',
+      });
+      return;
+    }
+    try {
+      const text = await file.text();
+      setJsonValidation(validateBackupPayload(text));
+    } catch {
+      setJsonValidation({
+        valid: false,
+        error: 'Failed to read the selected file.',
+      });
+    }
   };
 
   const handleConfirmJsonImport = async () => {
@@ -100,6 +119,11 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
       await workoutRepo.importJsonBackup(jsonValidation.payload, jsonMode);
       pushToast('Backup restored successfully!', 'success');
       handleClose();
+    } catch (err) {
+      pushToast(
+        err instanceof Error ? `Backup restore failed: ${err.message}` : 'Backup restore failed.',
+        'danger',
+      );
     } finally {
       setImporting(false);
     }
@@ -118,8 +142,16 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
 
   const handleCsvFile = async (file: File | undefined) => {
     if (!file) return;
-    const text = await file.text();
-    setRawCsv(text);
+    if (file.size > MAX_IMPORT_FILE_BYTES) {
+      pushToast('CSV file exceeds the 20 MB size limit.', 'warning');
+      return;
+    }
+    try {
+      const text = await file.text();
+      setRawCsv(text);
+    } catch {
+      pushToast('Failed to read the selected CSV file.', 'danger');
+    }
   };
 
   const handleProceedToMap = () => {
@@ -187,6 +219,11 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
         'success',
       );
       handleClose();
+    } catch (err) {
+      pushToast(
+        err instanceof Error ? `CSV import failed: ${err.message}` : 'CSV import failed.',
+        'danger',
+      );
     } finally {
       setImporting(false);
     }
@@ -475,90 +512,14 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
 
         {/* TAB 2: TRAINHEAVY JSON BACKUP */}
         {tab === 'json_backup' && (
-          <div className="space-y-4">
-            <label className="flex h-20 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-white/[0.18] bg-[#1B1B24]/50 text-xs font-semibold text-[#C4C4D0] hover:border-[#3B82F6]">
-              <Upload className="h-5 w-5 text-[#3B82F6]" />
-              <span>Select TrainHeavy .json backup file</span>
-              <input
-                type="file"
-                accept=".json,application/json"
-                onChange={(e) => void handleJsonFile(e.target.files?.[0])}
-                className="hidden"
-              />
-            </label>
-
-            {jsonValidation && !jsonValidation.valid && (
-              <div className="rounded-xl border border-[#EF4444]/30 bg-[#EF4444]/10 p-3 text-xs text-[#F87171]">
-                {jsonValidation.error}
-              </div>
-            )}
-
-            {jsonValidation?.valid && jsonValidation.stats && (
-              <div className="space-y-3 rounded-2xl border border-[#10B981]/30 bg-[#10B981]/10 p-4">
-                <div className="text-xs font-bold text-[#34D399]">Valid TrainHeavy Backup Found</div>
-                <div className="grid grid-cols-4 gap-2 text-center text-xs">
-                  <div className="rounded-lg bg-[#121217] p-2">
-                    <div className="text-[#8E8EA0]">Exercises</div>
-                    <div className="font-bold tabular-nums text-[#F4F4F7]">
-                      {jsonValidation.stats.exercises}
-                    </div>
-                  </div>
-                  <div className="rounded-lg bg-[#121217] p-2">
-                    <div className="text-[#8E8EA0]">Templates</div>
-                    <div className="font-bold tabular-nums text-[#F4F4F7]">
-                      {jsonValidation.stats.templates}
-                    </div>
-                  </div>
-                  <div className="rounded-lg bg-[#121217] p-2">
-                    <div className="text-[#8E8EA0]">Workouts</div>
-                    <div className="font-bold tabular-nums text-[#F4F4F7]">
-                      {jsonValidation.stats.completedWorkouts}
-                    </div>
-                  </div>
-                  <div className="rounded-lg bg-[#121217] p-2">
-                    <div className="text-[#8E8EA0]">Weights</div>
-                    <div className="font-bold tabular-nums text-[#10B981]">
-                      {jsonValidation.stats.bodyWeightEntries}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setJsonMode('merge')}
-                    className={`h-9 rounded-lg border text-xs font-semibold cursor-pointer ${
-                      jsonMode === 'merge'
-                        ? 'border-[#3B82F6] bg-[#3B82F6] text-white'
-                        : 'border-white/[0.1] bg-[#121217] text-[#8E8EA0]'
-                    }`}
-                  >
-                    Merge with Existing
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setJsonMode('replace')}
-                    className={`h-9 rounded-lg border text-xs font-semibold cursor-pointer ${
-                      jsonMode === 'replace'
-                        ? 'border-[#EF4444] bg-[#EF4444]/20 text-[#F87171]'
-                        : 'border-white/[0.1] bg-[#121217] text-[#8E8EA0]'
-                    }`}
-                  >
-                    Replace All Data
-                  </button>
-                </div>
-
-                <Button
-                  variant="success"
-                  className="w-full"
-                  disabled={importing}
-                  onClick={handleConfirmJsonImport}
-                >
-                  {importing ? 'Restoring...' : 'Restore Backup'}
-                </Button>
-              </div>
-            )}
-          </div>
+          <JsonBackupImportTab
+            validation={jsonValidation}
+            mode={jsonMode}
+            importing={importing}
+            onSelectFile={(file) => void handleJsonFile(file)}
+            onChangeMode={setJsonMode}
+            onConfirm={() => void handleConfirmJsonImport()}
+          />
         )}
       </div>
     </BottomSheet>

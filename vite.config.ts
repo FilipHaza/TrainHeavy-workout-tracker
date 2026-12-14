@@ -50,4 +50,26 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('/recharts/') || id.includes('/d3-') || id.includes('/victory-vendor/')) {
+            return 'vendor-charts';
+          }
+          if (id.includes('/react-router-dom/') || id.includes('/react-router/') || id.includes('/react-dom/') || id.includes('/react/')) {
+            return 'vendor-react';
+          }
+          if (id.includes('/dexie')) {
+            return 'vendor-db';
+          }
+          if (id.includes('/lucide-react/')) {
+            return 'vendor-icons';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
 });

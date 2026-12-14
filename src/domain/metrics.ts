@@ -1,4 +1,6 @@
-import type { TrackingType, Workout, WorkoutExercise, WorkoutSet } from './types';
+import { formatEffortBadge } from './effort';
+import { formatDecimal, formatDuration } from './numbers';
+import type { EffortScale, TrackingType, Workout, WorkoutExercise, WorkoutSet } from './types';
 import { countLogicalSets } from './unilateral';
 
 /**
@@ -199,4 +201,27 @@ export function buildExerciseChartSeries(
   }
 
   return points;
+}
+
+export function formatSetSummary(
+  set: Pick<WorkoutSet, 'weightKg' | 'reps' | 'durationSec' | 'rpe'>,
+  trackingType: TrackingType,
+  effortScale: EffortScale,
+): string {
+  const effort = set.rpe !== null ? ` · ${formatEffortBadge(set.rpe, effortScale)}` : '';
+
+  switch (trackingType) {
+    case 'weight_reps':
+      return `${formatDecimal(set.weightKg ?? 0)} kg × ${set.reps ?? 0}${effort}`;
+    case 'weighted_bodyweight':
+      return `+${formatDecimal(set.weightKg ?? 0)} kg × ${set.reps ?? 0}${effort}`;
+    case 'assisted_bodyweight':
+      return `-${formatDecimal(set.weightKg ?? 0)} kg × ${set.reps ?? 0}${effort}`;
+    case 'bodyweight_reps':
+      return `BW × ${set.reps ?? 0}${effort}`;
+    case 'duration':
+      return `${formatDuration(set.durationSec)}${effort}`;
+    case 'weighted_duration':
+      return `+${formatDecimal(set.weightKg ?? 0)} kg · ${formatDuration(set.durationSec)}${effort}`;
+  }
 }

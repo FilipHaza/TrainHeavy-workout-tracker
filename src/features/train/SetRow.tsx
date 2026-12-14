@@ -1,8 +1,9 @@
 import { Check, Flame, Trash2, TrendingUp, Trophy } from 'lucide-react';
 import { useState } from 'react';
+import { DurationInput } from '../../components/ui/DurationInput';
 import { NumericInput } from '../../components/ui/NumericInput';
 import { formatEffortValue, parseEffortInput } from '../../domain/effort';
-import { formatDecimal, formatDuration } from '../../domain/numbers';
+import { formatDecimal } from '../../domain/numbers';
 import { didBeatPreviousSet, formatPreviousSetText } from '../../domain/previousPairing';
 import { evaluateSetPRsAgainstBaseline, type ExerciseBaseline } from '../../domain/prEngine';
 import type { EffortScale, SetType, TrackingType, WorkoutSet } from '../../domain/types';
@@ -67,10 +68,6 @@ export function SetRow({
       : '0';
   const repsPlaceholder =
     previousSet?.reps !== null && previousSet?.reps !== undefined ? String(previousSet.reps) : '0';
-  const durationPlaceholder =
-    previousSet?.durationSec !== null && previousSet?.durationSec !== undefined
-      ? String(previousSet.durationSec)
-      : '0';
   const effortPlaceholder =
     previousSet?.rpe !== null && previousSet?.rpe !== undefined
       ? formatEffortValue(previousSet.rpe, effortScale)
@@ -140,8 +137,10 @@ export function SetRow({
             hasWeightCol && hasRepsCol
               ? `${badgeColWidth} minmax(0,1fr) 54px 46px 42px 44px`
               : hasWeightCol && hasDurationCol
-                ? `${badgeColWidth} minmax(0,1fr) 54px 52px 42px 44px`
-                : `${badgeColWidth} minmax(0,1fr) 62px 44px 44px`,
+                ? `${badgeColWidth} minmax(0,1fr) 48px 74px 38px 44px`
+                : hasDurationCol
+                  ? `${badgeColWidth} minmax(0,1fr) 76px 42px 44px`
+                  : `${badgeColWidth} minmax(0,1fr) 62px 44px 44px`,
         }}
       >
         {/* Set type badge */}
@@ -216,14 +215,12 @@ export function SetRow({
           />
         )}
 
-        {/* Duration seconds input */}
+        {/* Duration MM:SS input */}
         {hasDurationCol && (
-          <NumericInput
-            mode="integer"
+          <DurationInput
             value={set.durationSec}
-            placeholder={durationPlaceholder}
-            min={0}
-            ariaLabel={`Set ${displayLabel} duration seconds`}
+            placeholderSec={previousSet?.durationSec ?? null}
+            ariaLabel={`Set ${displayLabel} duration`}
             onCommit={(next) => onChange({ ...set, durationSec: next })}
           />
         )}
@@ -304,12 +301,6 @@ export function SetRow({
               {deleteLabel ?? 'Remove'}
             </button>
           )}
-        </div>
-      )}
-
-      {hasDurationCol && set.durationSec !== null && set.durationSec >= 60 && (
-        <div className="px-2 text-[10px] tabular-nums text-[#8E8EA0]">
-          Hold time: {formatDuration(set.durationSec)}
         </div>
       )}
     </div>

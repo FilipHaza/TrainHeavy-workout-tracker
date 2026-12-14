@@ -255,6 +255,16 @@ export function ActiveWorkoutView({ workout, settings }: ActiveWorkoutViewProps)
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDiscardConfirmOpen(true)}
+              aria-label="Discard workout without saving"
+              title="End without saving"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#EF4444]/30 bg-[#EF4444]/10 text-[#F87171] hover:bg-[#EF4444]/20 cursor-pointer transition-colors"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+
             {/* Unobtrusive Rest Timer Pill */}
             <button
               type="button"
@@ -365,6 +375,7 @@ export function ActiveWorkoutView({ workout, settings }: ActiveWorkoutViewProps)
                     }
                   }
                   effortScale={settings.effortScale}
+                  keepAwake={settings.wakeLockDuringRest}
                   supersetMeta={supersetMeta.get(idx)}
                   isLinkedWithNext={
                     idx < workout.exercises.length - 1 &&
@@ -449,6 +460,10 @@ export function ActiveWorkoutView({ workout, settings }: ActiveWorkoutViewProps)
         priorCompletedWorkouts={completedWorkouts ?? []}
         elapsedSec={elapsedSec}
         onConfirmFinish={handleConfirmFinish}
+        onDiscard={() => {
+          setFinishModalOpen(false);
+          setDiscardConfirmOpen(true);
+        }}
       />
 
       <ConfirmDialog

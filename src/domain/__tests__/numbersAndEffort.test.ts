@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { formatClockTimer, formatDecimal, formatDuration, parseDecimalInput, parseIntegerInput } from '../numbers';
+import {
+  formatClockTimer,
+  formatDecimal,
+  formatDuration,
+  formatMinutesSeconds,
+  parseDecimalInput,
+  parseIntegerInput,
+  parseMinutesSeconds,
+  splitMinutesSeconds,
+} from '../numbers';
 import { formatEffortBadge, formatEffortValue, parseEffortInput, rirToRpe, rpeToRir } from '../effort';
 
 describe('numbers & Czech decimal comma support', () => {
@@ -26,6 +35,20 @@ describe('numbers & Czech decimal comma support', () => {
     expect(formatDuration(45)).toBe('45s');
     expect(formatDuration(90)).toBe('1:30');
     expect(formatClockTimer(65)).toBe('01:05');
+  });
+
+  it('splits, formats, and parses MM:SS durations accurately', () => {
+    expect(splitMinutesSeconds(45)).toEqual({ mins: 0, secs: 45 });
+    expect(splitMinutesSeconds(90)).toEqual({ mins: 1, secs: 30 });
+    expect(splitMinutesSeconds(null)).toBeNull();
+    expect(formatMinutesSeconds(45)).toBe('00:45');
+    expect(formatMinutesSeconds(90)).toBe('01:30');
+    expect(formatMinutesSeconds(null)).toBe('');
+    expect(parseMinutesSeconds('', '')).toBeNull();
+    expect(parseMinutesSeconds('0', '45')).toBe(45);
+    expect(parseMinutesSeconds('01', '30')).toBe(90);
+    expect(parseMinutesSeconds('0', '90')).toBe(90);
+    expect(parseMinutesSeconds('1a', '10')).toBeNull();
   });
 });
 

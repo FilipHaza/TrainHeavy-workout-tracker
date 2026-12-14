@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Trophy } from 'lucide-react';
+import { Trophy, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { BottomSheet } from '../../components/ui/BottomSheet';
 import { Button } from '../../components/ui/Button';
@@ -24,6 +24,7 @@ interface FinishWorkoutModalProps {
     saveAsNewTemplateName?: string;
     updateSourceTemplate?: boolean;
   }) => Promise<void>;
+  onDiscard: () => void;
 }
 
 export function FinishWorkoutModal({
@@ -34,6 +35,7 @@ export function FinishWorkoutModal({
   priorCompletedWorkouts,
   elapsedSec,
   onConfirmFinish,
+  onDiscard,
 }: FinishWorkoutModalProps) {
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
   const [newTemplateName, setNewTemplateName] = useState('');
@@ -254,6 +256,11 @@ export function FinishWorkoutModal({
             {submitting ? 'Saving...' : 'Complete Workout'}
           </Button>
         </div>
+
+        <Button variant="danger" className="w-full" onClick={onDiscard}>
+          <Trash2 className="h-4 w-4" />
+          End Without Saving
+        </Button>
       </div>
     </BottomSheet>
   );

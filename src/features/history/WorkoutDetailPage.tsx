@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { DurationInput } from '../../components/ui/DurationInput';
 import { MuscleBodyMap } from '../../components/ui/MuscleBodyMap';
 import { NumericInput } from '../../components/ui/NumericInput';
 import { db } from '../../data/db';
@@ -364,9 +365,9 @@ export function WorkoutDetailPage() {
                         />
                       )}
                       {hasDur && (
-                        <NumericInput
-                          mode="integer"
+                        <DurationInput
                           value={s.durationSec}
+                          ariaLabel="Set duration"
                           onCommit={(val) => updateSetField({ durationSec: val })}
                           className="flex-1"
                         />

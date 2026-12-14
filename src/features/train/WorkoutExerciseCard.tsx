@@ -25,6 +25,7 @@ import {
 } from '../../domain/unilateral';
 import { generateId } from '../../lib/id';
 import type { SupersetMeta } from '../../lib/supersets';
+import { HoldStopwatchBar } from './HoldStopwatchBar';
 import { SetRow } from './SetRow';
 
 interface WorkoutExerciseCardProps {
@@ -34,6 +35,7 @@ interface WorkoutExerciseCardProps {
   previousSets: WorkoutSet[];
   priorBaseline: ExerciseBaseline;
   effortScale: EffortScale;
+  keepAwake?: boolean;
   supersetMeta?: SupersetMeta;
   isLinkedWithNext: boolean;
   onUpdate: (next: WorkoutExercise) => void;
@@ -53,6 +55,7 @@ export function WorkoutExerciseCard({
   previousSets,
   priorBaseline,
   effortScale,
+  keepAwake = true,
   supersetMeta,
   isLinkedWithNext,
   onUpdate,
@@ -173,6 +176,32 @@ export function WorkoutExerciseCard({
     const nextExercise = { ...workoutExercise, sets: nextSets };
     onUpdate(nextExercise);
     if (nextCompleted && (!isUnilateral || isPairCompleted(nextSets, idx))) {
+      onSetCompleted(nextExercise);
+    }
+  };
+
+  const handleFillHoldDuration = (idx: number, durationSec: number) => {
+    const target = workoutExercise.sets[idx];
+    if (!target) return;
+    handleSetChange(idx, { ...target, durationSec });
+  };
+
+  const handleLogHoldDuration = (idx: number, durationSec: number) => {
+    const target = workoutExercise.sets[idx];
+    if (!target) return;
+    const prevMatch = pairedPrevious[idx];
+    const updatedSet: WorkoutSet = {
+      ...target,
+      weightKg: hasWeightCol ? (target.weightKg ?? prevMatch?.weightKg ?? null) : target.weightKg,
+      durationSec,
+      rpe: target.rpe ?? prevMatch?.rpe ?? null,
+      completed: true,
+      completedAt: new Date().toISOString(),
+    };
+    const nextSets = workoutExercise.sets.map((s, i) => (i === idx ? updatedSet : s));
+    const nextExercise = { ...workoutExercise, sets: nextSets };
+    onUpdate(nextExercise);
+    if (!isUnilateral || isPairCompleted(nextSets, idx)) {
       onSetCompleted(nextExercise);
     }
   };
@@ -450,6 +479,16 @@ export function WorkoutExerciseCard({
         </div>
       )}
 
+      {/* Hold Stopwatch Timer for Timed Exercises */}
+      {hasDurationCol && (
+        <HoldStopwatchBar
+          sets={workoutExercise.sets}
+          keepAwake={keepAwake}
+          onFillDuration={handleFillHoldDuration}
+          onLogDuration={handleLogHoldDuration}
+        />
+      )}
+
       {/* Set Grid Column Headers */}
       <div
         className="mt-3 grid items-center gap-1 px-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#8E8EA0]"
@@ -458,15 +497,17 @@ export function WorkoutExerciseCard({
             hasWeightCol && hasRepsCol
               ? `${isUnilateral ? '36px' : '30px'} minmax(0,1fr) 54px 46px 42px 44px`
               : hasWeightCol && hasDurationCol
-                ? `${isUnilateral ? '36px' : '30px'} minmax(0,1fr) 54px 52px 42px 44px`
-                : `${isUnilateral ? '36px' : '30px'} minmax(0,1fr) 62px 44px 44px`,
+                ? `${isUnilateral ? '36px' : '30px'} minmax(0,1fr) 48px 74px 38px 44px`
+                : hasDurationCol
+                  ? `${isUnilateral ? '36px' : '30px'} minmax(0,1fr) 76px 42px 44px`
+                  : `${isUnilateral ? '36px' : '30px'} minmax(0,1fr) 62px 44px 44px`,
         }}
       >
         <div className="text-center">SET</div>
         <div>PREVIOUS</div>
         {hasWeightCol && <div className="text-center">{weightHeader}</div>}
         {hasRepsCol && <div className="text-center">REPS</div>}
-        {hasDurationCol && <div className="text-center">SEC</div>}
+        {hasDurationCol && <div className="text-center">M:S</div>}
         <div className="text-center">{effortScale.toUpperCase()}</div>
         <div className="text-center">✓</div>
       </div>

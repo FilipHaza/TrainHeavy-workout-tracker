@@ -1,12 +1,16 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarDays, ChevronLeft, ChevronRight, Clock, Dumbbell, Trophy } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Clock, Dumbbell, Trash2, Trophy } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { workoutRepo } from '../../data/repositories/workoutRepo';
 import { calculateWorkoutTotalVolume, countCompletedWorkingSets } from '../../domain/metrics';
 import { formatDecimal, formatDuration } from '../../domain/numbers';
+import type { Workout } from '../../domain/types';
+import { countLogicalSets } from '../../domain/unilateral';
+import { useAppUiStore } from '../../stores/useAppUiStore';
 
 function toLocalDateKey(iso: string): string {
   const d = new Date(iso);
@@ -18,10 +22,12 @@ function toLocalDateKey(iso: string): string {
 
 export function HistoryPage() {
   const navigate = useNavigate();
+  const pushToast = useAppUiStore((s) => s.pushToast);
   const today = new Date();
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth()); // 0-indexed
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
+  const [deletingWorkout, setDeletingWorkout] = useState<Workout | null>(null);
 
   const completedWorkouts = useLiveQuery(async () => {
     return workoutRepo.listCompleted();
@@ -200,60 +206,94 @@ export function HistoryPage() {
             });
 
             return (
-              <button
+              <div
                 key={w.id}
-                type="button"
-                onClick={() => navigate(`/history/${w.id}`)}
-                className="w-full rounded-2xl border border-white/[0.08] bg-[#121217] p-4 text-left hover:border-white/[0.15] hover:bg-[#15151C] transition-colors cursor-pointer"
+                className="w-full rounded-2xl border border-white/[0.08] bg-[#121217] p-4 transition-colors hover:border-white/[0.15]"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/history/${w.id}`)}
+                    className="min-w-0 flex-1 text-left cursor-pointer"
+                  >
                     <h2 className="truncate text-base font-bold text-[#F4F4F7]">{w.name}</h2>
                     <p className="mt-0.5 text-xs text-[#8E8EA0]">{dateLabel}</p>
+                  </button>
+
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {prCount > 0 && (
+                      <Badge tone="amber">
+                        <Trophy className="h-3 w-3" />
+                        {prCount} PR{prCount > 1 ? 's' : ''}
+                      </Badge>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={`Delete ${w.name}`}
+                      onClick={() => setDeletingWorkout(w)}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-[#EF4444]/15 hover:text-[#F87171] cursor-pointer"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
                   </div>
-                  {prCount > 0 && (
-                    <Badge tone="amber">
-                      <Trophy className="h-3 w-3" />
-                      {prCount} PR{prCount > 1 ? 's' : ''}
-                    </Badge>
-                  )}
                 </div>
 
-                <div className="mt-3 flex flex-wrap items-center gap-4 text-xs tabular-nums text-[#C4C4D0]">
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="h-3.5 w-3.5 text-[#8E8EA0]" />
-                    {formatDuration(w.durationSec)}
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Dumbbell className="h-3.5 w-3.5 text-[#8E8EA0]" />
-                    {setsCount} working {setsCount === 1 ? 'set' : 'sets'}
-                  </span>
-                  {volume > 0 && (
-                    <span className="font-semibold text-[#60A5FA]">{formatDecimal(volume)} kg</span>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/history/${w.id}`)}
+                  className="mt-3 block w-full text-left cursor-pointer"
+                >
+                  <div className="flex flex-wrap items-center gap-4 text-xs tabular-nums text-[#C4C4D0]">
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="h-3.5 w-3.5 text-[#8E8EA0]" />
+                      {formatDuration(w.durationSec)}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Dumbbell className="h-3.5 w-3.5 text-[#8E8EA0]" />
+                      {setsCount} working {setsCount === 1 ? 'set' : 'sets'}
+                    </span>
+                    {volume > 0 && (
+                      <span className="font-semibold text-[#60A5FA]">{formatDecimal(volume)} kg</span>
+                    )}
+                  </div>
 
-                <div className="mt-3 space-y-1 border-t border-white/[0.06] pt-2.5 text-xs text-[#8E8EA0]">
-                  {w.exercises.slice(0, 4).map((ex) => {
-                    const working = ex.sets.filter((s) => s.completed && s.setType !== 'warmup');
-                    const count = working.length > 0 ? working.length : ex.sets.length;
-                    return (
-                      <div key={ex.id} className="truncate">
-                        {count}× {ex.exerciseNameSnapshot}
+                  <div className="mt-3 space-y-1 border-t border-white/[0.06] pt-2.5 text-xs text-[#8E8EA0]">
+                    {w.exercises.slice(0, 4).map((ex) => {
+                      const working = ex.sets.filter((s) => s.completed && s.setType !== 'warmup');
+                      const count =
+                        working.length > 0 ? countLogicalSets(working) : countLogicalSets(ex.sets);
+                      return (
+                        <div key={ex.id} className="truncate">
+                          {count}× {ex.exerciseNameSnapshot}
+                        </div>
+                      );
+                    })}
+                    {w.exercises.length > 4 && (
+                      <div className="text-[11px] text-[#555568]">
+                        +{w.exercises.length - 4} more exercises
                       </div>
-                    );
-                  })}
-                  {w.exercises.length > 4 && (
-                    <div className="text-[11px] text-[#555568]">
-                      +{w.exercises.length - 4} more exercises
-                    </div>
-                  )}
-                </div>
-              </button>
+                    )}
+                  </div>
+                </button>
+              </div>
             );
           })}
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deletingWorkout)}
+        title="Delete Workout?"
+        description={`"${deletingWorkout?.name ?? ''}" will be permanently removed from your workout history.`}
+        confirmLabel="Delete"
+        onConfirm={async () => {
+          if (!deletingWorkout) return;
+          await workoutRepo.softDeleteWorkout(deletingWorkout.id);
+          pushToast(`Deleted "${deletingWorkout.name}"`, 'info');
+          setDeletingWorkout(null);
+        }}
+        onCancel={() => setDeletingWorkout(null)}
+      />
     </div>
   );
 }

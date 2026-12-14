@@ -1,0 +1,249 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Copy, MoreVertical, Pencil, Play, Plus, Trash2, Zap } from 'lucide-react';
+import { useState } from 'react';
+import { Button } from '../../components/ui/Button';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { db } from '../../data/db';
+import { templateRepo } from '../../data/repositories/templateRepo';
+import { workoutRepo } from '../../data/repositories/workoutRepo';
+import type { Template } from '../../domain/types';
+import { useAppUiStore } from '../../stores/useAppUiStore';
+import { TemplateEditorSheet } from '../templates/TemplateEditorSheet';
+
+export function TrainPage() {
+  const pushToast = useAppUiStore((s) => s.pushToast);
+  const setWorkoutMinimized = useAppUiStore((s) => s.setWorkoutMinimized);
+
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingTemplate, setEditingTemplate] = useState<Template | null>(null);
+  const [menuTemplateId, setMenuTemplateId] = useState<string | null>(null);
+  const [deletingTemplate, setDeletingTemplate] = useState<Template | null>(null);
+
+  const activeWorkout = useLiveQuery(async () => {
+    return workoutRepo.getActiveWorkout();
+  }, []);
+
+  const templates = useLiveQuery(async () => {
+    return templateRepo.list();
+  }, []);
+
+  const exercisesMap = useLiveQuery(async () => {
+    const all = await db.exercises.toArray();
+    return new Map(all.map((e) => [e.id, e]));
+  }, []);
+
+  const handleStartEmpty = async () => {
+    if (activeWorkout) {
+      setWorkoutMinimized(false);
+      return;
+    }
+    await workoutRepo.startEmptyWorkout('Workout');
+    setWorkoutMinimized(false);
+  };
+
+  const handleStartTemplate = async (templateId: string) => {
+    if (activeWorkout) {
+      pushToast('Finish or discard your active workout first.', 'warning');
+      setWorkoutMinimized(false);
+      return;
+    }
+    await workoutRepo.startFromTemplate(templateId);
+    setWorkoutMinimized(false);
+  };
+
+  const handleDuplicate = async (tpl: Template) => {
+    setMenuTemplateId(null);
+    await templateRepo.duplicate(tpl.id);
+    pushToast(`Duplicated "${tpl.name}"`, 'success');
+  };
+
+  const handleDeleteConfirmed = async () => {
+    if (!deletingTemplate) return;
+    await templateRepo.softDelete(deletingTemplate.id);
+    pushToast(`Deleted "${deletingTemplate.name}"`, 'info');
+    setDeletingTemplate(null);
+  };
+
+  return (
+    <div className="space-y-6">
+      <header className="flex items-center justify-between">
+        <div>
+          <h1 className="text-xl font-extrabold tracking-tight text-[#F4F4F7]">TrainHeavy</h1>
+          <p className="text-xs text-[#8E8EA0]">Strength & calisthenics training log</p>
+        </div>
+      </header>
+
+      <section>
+        <Button size="lg" className="w-full justify-between px-5" onClick={handleStartEmpty}>
+          <span className="flex items-center gap-2.5">
+            <Zap className="h-5 w-5" />
+            {activeWorkout ? 'Resume Active Workout' : 'Start Empty Workout'}
+          </span>
+          <span className="rounded-lg bg-white/15 px-2 py-0.5 text-xs font-bold">
+            {activeWorkout ? 'Live' : 'Freeform'}
+          </span>
+        </Button>
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-bold uppercase tracking-wider text-[#8E8EA0]">
+            My Templates ({templates?.length ?? 0})
+          </h2>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setEditingTemplate(null);
+              setEditorOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4 text-[#3B82F6]" />
+            Template
+          </Button>
+        </div>
+
+        {templates && templates.length === 0 ? (
+          <EmptyState
+            icon={<Plus className="h-5 w-5" />}
+            title="No templates yet"
+            description="Create reusable routines like Push / Pull / Legs or save any finished workout as a template."
+            action={
+              <Button
+                size="sm"
+                onClick={() => {
+                  setEditingTemplate(null);
+                  setEditorOpen(true);
+                }}
+              >
+                <Plus className="h-4 w-4" />
+                New Template
+              </Button>
+            }
+          />
+        ) : (
+          <div className="space-y-3">
+            {(templates ?? []).map((tpl) => {
+              const isMenuOpen = menuTemplateId === tpl.id;
+              const previewNames = tpl.exercises
+                .slice(0, 4)
+                .map((item) => {
+                  const name = exercisesMap?.get(item.exerciseId)?.name ?? 'Exercise';
+                  return `${item.sets.length}× ${name}`;
+                });
+              const extraCount = Math.max(0, tpl.exercises.length - 4);
+
+              return (
+                <div
+                  key={tpl.id}
+                  className="relative rounded-2xl border border-white/[0.08] bg-[#121217] p-4 transition-colors"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="truncate text-base font-bold text-[#F4F4F7]">{tpl.name}</h3>
+                      <p className="mt-0.5 text-xs text-[#8E8EA0]">
+                        {tpl.exercises.length} exercise{tpl.exercises.length === 1 ? '' : 's'}
+                        {tpl.lastUsedAt && (
+                          <>
+                            {' · '}Last:{' '}
+                            {new Date(tpl.lastUsedAt).toLocaleDateString('en-US', {
+                              month: 'short',
+                              day: 'numeric',
+                            })}
+                          </>
+                        )}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        aria-label={`Template options for ${tpl.name}`}
+                        onClick={() => setMenuTemplateId(isMenuOpen ? null : tpl.id)}
+                        className="flex h-9 w-9 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-white/[0.07] hover:text-[#F4F4F7] cursor-pointer"
+                      >
+                        <MoreVertical className="h-4 w-4" />
+                      </button>
+                      <Button size="sm" onClick={() => handleStartTemplate(tpl.id)}>
+                        <Play className="h-3.5 w-3.5 fill-current" />
+                        Start
+                      </Button>
+                    </div>
+                  </div>
+
+                  {isMenuOpen && (
+                    <div className="mt-3 flex items-center gap-2 border-t border-white/[0.06] pt-3">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="flex-1"
+                        onClick={() => {
+                          setMenuTemplateId(null);
+                          setEditingTemplate(tpl);
+                          setEditorOpen(true);
+                        }}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="flex-1"
+                        onClick={() => handleDuplicate(tpl)}
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        Duplicate
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={() => {
+                          setMenuTemplateId(null);
+                          setDeletingTemplate(tpl);
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  )}
+
+                  {previewNames.length > 0 && (
+                    <div className="mt-3 space-y-1 border-t border-white/[0.06] pt-2.5 text-xs text-[#8E8EA0]">
+                      {previewNames.map((line, i) => (
+                        <div key={i} className="truncate">
+                          {line}
+                        </div>
+                      ))}
+                      {extraCount > 0 && (
+                        <div className="text-[11px] font-medium text-[#555568]">
+                          +{extraCount} more exercise{extraCount > 1 ? 's' : ''}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <TemplateEditorSheet
+        open={editorOpen}
+        onClose={() => setEditorOpen(false)}
+        editingTemplate={editingTemplate}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deletingTemplate)}
+        title="Delete Template?"
+        description={`"${deletingTemplate?.name ?? ''}" will be removed. Past workouts logged from this template stay in your History.`}
+        confirmLabel="Delete"
+        onConfirm={handleDeleteConfirmed}
+        onCancel={() => setDeletingTemplate(null)}
+      />
+    </div>
+  );
+}

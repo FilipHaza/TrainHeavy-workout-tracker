@@ -1,0 +1,142 @@
+import { formatEffortValue } from './effort';
+import { formatDecimal } from './numbers';
+import type { BackupPayload, Exercise, Settings, Template, Workout } from './types';
+
+export function buildBackupPayload(params: {
+  exercises: Exercise[];
+  templates: Template[];
+  workouts: Workout[];
+  settings: Settings;
+}): BackupPayload {
+  return {
+    schemaVersion: 1,
+    appName: 'TrainHeavy',
+    exportedAt: new Date().toISOString(),
+    exercises: params.exercises,
+    templates: params.templates,
+    workouts: params.workouts,
+    settings: params.settings,
+  };
+}
+
+export interface BackupValidationResult {
+  valid: boolean;
+  error?: string;
+  payload?: BackupPayload;
+  stats?: {
+    exercises: number;
+    templates: number;
+    completedWorkouts: number;
+    exportedAt: string;
+  };
+}
+
+export function validateBackupPayload(rawText: string): BackupValidationResult {
+  try {
+    const parsed = JSON.parse(rawText) as Partial<BackupPayload>;
+    if (!parsed || typeof parsed !== 'object') {
+      return { valid: false, error: 'Invalid JSON object.' };
+    }
+    if (parsed.schemaVersion !== 1) {
+      return { valid: false, error: 'Unsupported backup schema version.' };
+    }
+    if (!Array.isArray(parsed.exercises) || !Array.isArray(parsed.templates) || !Array.isArray(parsed.workouts)) {
+      return { valid: false, error: 'Backup is missing exercises, templates, or workouts arrays.' };
+    }
+    if (!parsed.settings || typeof parsed.settings !== 'object') {
+      return { valid: false, error: 'Backup is missing settings metadata.' };
+    }
+
+    const activeExercises = parsed.exercises.filter((e) => e && e.deletedAt === null).length;
+    const activeTemplates = parsed.templates.filter((t) => t && t.deletedAt === null).length;
+    const completedWorkouts = parsed.workouts.filter(
+      (w) => w && w.deletedAt === null && w.status === 'completed',
+    ).length;
+
+    return {
+      valid: true,
+      payload: parsed as BackupPayload,
+      stats: {
+        exercises: activeExercises,
+        templates: activeTemplates,
+        completedWorkouts,
+        exportedAt: parsed.exportedAt ?? new Date().toISOString(),
+      },
+    };
+  } catch (err) {
+    return {
+      valid: false,
+      error: err instanceof Error ? err.message : 'Failed to parse JSON backup.',
+    };
+  }
+}
+
+export function escapeCsvCell(value: string | number | null | undefined): string {
+  if (value === null || value === undefined) return '';
+  const str = String(value);
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function workoutsToCsv(workouts: Workout[]): string {
+  const headers = [
+    'Date',
+    'Workout Name',
+    'Duration (min)',
+    'Exercise',
+    'Tracking Type',
+    'Superset Group',
+    'Set Order',
+    'Set Type',
+    'Weight (kg)',
+    'Reps',
+    'Duration (s)',
+    'RPE',
+    'RIR',
+    'PR Flags',
+    'Exercise Notes',
+    'Workout Notes',
+  ];
+
+  const rows: string[] = [headers.map(escapeCsvCell).join(',')];
+
+  const completed = workouts
+    .filter((w) => w.status === 'completed' && w.deletedAt === null)
+    .sort((a, b) => new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime());
+
+  for (const w of completed) {
+    const dateStr = w.startedAt.slice(0, 10);
+    const durationMin = Math.round(w.durationSec / 60);
+
+    for (const ex of w.exercises) {
+      ex.sets.forEach((s, idx) => {
+        if (!s.completed) return;
+        const rpeStr = s.rpe !== null ? formatEffortValue(s.rpe, 'rpe') : '';
+        const rirStr = s.rpe !== null ? formatEffortValue(s.rpe, 'rir') : '';
+        const row = [
+          dateStr,
+          w.name,
+          durationMin,
+          ex.exerciseNameSnapshot,
+          ex.trackingTypeSnapshot,
+          ex.supersetGroupId ?? '',
+          idx + 1,
+          s.setType,
+          s.weightKg !== null ? formatDecimal(s.weightKg) : '',
+          s.reps ?? '',
+          s.durationSec ?? '',
+          rpeStr,
+          rirStr,
+          s.prFlags.join(';'),
+          ex.notes,
+          w.notes,
+        ];
+        rows.push(row.map(escapeCsvCell).join(','));
+      });
+    }
+  }
+
+  return rows.join('\n');
+}

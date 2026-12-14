@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import { buildBackupPayload, validateBackupPayload, workoutsToCsv } from '../backup';
+import {
+  buildWorkoutsFromCsvRows,
+  detectCsvColumnMapping,
+  matchExercisesToLibrary,
+  parseCsvText,
+} from '../importer';
+import { SEED_EXERCISES } from '../../data/seedExercises';
+import { createDefaultSettings } from '../../data/seed';
+import type { Workout } from '../types';
+
+describe('JSON backup & CSV export', () => {
+  it('builds and validates round-trip JSON backup', () => {
+    const payload = buildBackupPayload({
+      exercises: SEED_EXERCISES.slice(0, 3),
+      templates: [],
+      workouts: [],
+      settings: createDefaultSettings(),
+    });
+    const json = JSON.stringify(payload);
+    const check = validateBackupPayload(json);
+    expect(check.valid).toBe(true);
+    expect(check.stats?.exercises).toBe(3);
+  });
+
+  it('exports completed workouts to RFC 4180 CSV', () => {
+    const workout: Workout = {
+      id: 'w-csv-1',
+      name: 'Push "Heavy"',
+      templateId: null,
+      status: 'completed',
+      startedAt: '2026-03-01T10:00:00.000Z',
+      completedAt: '2026-03-01T11:00:00.000Z',
+      durationSec: 3600,
+      notes: 'Great session',
+      createdAt: '2026-03-01T10:00:00.000Z',
+      updatedAt: '2026-03-01T11:00:00.000Z',
+      deletedAt: null,
+      exercises: [
+        {
+          id: 'ex-1',
+          exerciseId: 'ex-bench-press-barbell',
+          exerciseNameSnapshot: 'Barbell Bench Press',
+          trackingTypeSnapshot: 'weight_reps',
+          supersetGroupId: null,
+          restSecOverride: null,
+          notes: 'Paused',
+          sets: [
+            {
+              id: 's1',
+              setType: 'working',
+              weightKg: 82.5,
+              reps: 6,
+              durationSec: null,
+              rpe: 8.5,
+              completed: true,
+              completedAt: '2026-03-01T10:15:00.000Z',
+              prFlags: ['weight'],
+            },
+          ],
+        },
+      ],
+    };
+
+    const csv = workoutsToCsv([workout]);
+    expect(csv).toContain('"Push ""Heavy"""');
+    expect(csv).toContain('Barbell Bench Press');
+    expect(csv).toContain('82.5');
+    expect(csv).toContain('8.5');
+    expect(csv).toContain('1.5'); // RIR column
+  });
+});
+
+describe('Arrow / CSV smart importer', () => {
+  it('parses fenced CSV, decimal commas, RIR, and matches English exercises', () => {
+    const raw = `\`\`\`csv
+date;workout_name;exercise;set_type;weight_kg;reps;duration_sec;rir;notes
+2026-03-05;Upper A;Barbell Bench Press;working;"72,5";8;;1,5;Paused
+2026-03-05;Upper A;Weighted Pull-Up;working;15;6;;2;
+2026-03-05;Upper A;Plank;working;;;60;;Core
+\`\`\``;
+
+    const parsed = parseCsvText(raw);
+    expect(parsed.headers).toHaveLength(9);
+    expect(parsed.rows).toHaveLength(3);
+
+    const mapping = detectCsvColumnMapping(parsed.headers);
+    expect(mapping.date).toBe('date');
+    expect(mapping.weight).toBe('weight_kg');
+    expect(mapping.rir).toBe('rir');
+
+    const suggestions = matchExercisesToLibrary(
+      ['Barbell Bench Press', 'Weighted Pull-Up', 'Plank'],
+      SEED_EXERCISES,
+      new Map(),
+    );
+    expect(suggestions.every((s) => s.matchedExerciseId !== null)).toBe(true);
+
+    const built = buildWorkoutsFromCsvRows({
+      rows: parsed.rows,
+      mapping,
+      suggestions,
+      library: SEED_EXERCISES,
+    });
+
+    expect(built.workouts).toHaveLength(1);
+    expect(built.totalSets).toBe(3);
+    expect(built.workouts[0].exercises[0].sets[0].weightKg).toBe(72.5);
+    expect(built.workouts[0].exercises[0].sets[0].rpe).toBe(8.5); // RIR 1.5 -> RPE 8.5
+    expect(built.workouts[0].exercises[2].sets[0].durationSec).toBe(60);
+  });
+});

@@ -1,0 +1,381 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { ArrowLeft, BookmarkPlus, Check, Pencil, Trash2, Trophy, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { NumericInput } from '../../components/ui/NumericInput';
+import { settingsRepo } from '../../data/repositories/settingsRepo';
+import { templateRepo } from '../../data/repositories/templateRepo';
+import { workoutRepo, workoutToTemplateExercises } from '../../data/repositories/workoutRepo';
+import { formatEffortBadge, formatEffortValue, parseEffortInput } from '../../domain/effort';
+import { calculateWorkoutTotalVolume } from '../../domain/metrics';
+import { formatDecimal, formatDuration } from '../../domain/numbers';
+import { getSetDisplayLabel } from '../../domain/previousPairing';
+import type { Workout } from '../../domain/types';
+import { computeSupersetMeta } from '../../lib/supersets';
+import { useAppUiStore } from '../../stores/useAppUiStore';
+
+export function WorkoutDetailPage() {
+  const { workoutId } = useParams();
+  const navigate = useNavigate();
+  const pushToast = useAppUiStore((s) => s.pushToast);
+
+  const workout = useLiveQuery(async () => {
+    if (!workoutId) return undefined;
+    return workoutRepo.getById(workoutId);
+  }, [workoutId]);
+
+  const settings = useLiveQuery(async () => settingsRepo.get(), []);
+
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<Workout | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (workout && !editing) {
+      setDraft(structuredClone(workout));
+    }
+  }, [workout, editing]);
+
+  if (!workout) {
+    return (
+      <div className="space-y-4">
+        <button
+          type="button"
+          onClick={() => navigate('/history')}
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#8E8EA0] hover:text-[#F4F4F7] cursor-pointer"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to History
+        </button>
+        <div className="rounded-2xl border border-white/[0.08] bg-[#121217] p-6 text-center text-sm text-[#8E8EA0]">
+          Workout not found.
+        </div>
+      </div>
+    );
+  }
+
+  const activeData = editing && draft ? draft : workout;
+  const effortScale = settings?.effortScale ?? 'rpe';
+  const supersetMeta = computeSupersetMeta(activeData.exercises);
+  const totalVolume = calculateWorkoutTotalVolume(activeData);
+
+  const handleSaveEdit = async () => {
+    if (!draft) return;
+    setSaving(true);
+    try {
+      await workoutRepo.updateCompletedWorkout(draft);
+      setEditing(false);
+      pushToast('Workout updated & PRs recalculated', 'success');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveAsTemplate = async () => {
+    await templateRepo.create({
+      name: workout.name,
+      notes: workout.notes,
+      exercises: workoutToTemplateExercises(workout),
+    });
+    pushToast(`Saved "${workout.name}" as template`, 'success');
+  };
+
+  const handleDelete = async () => {
+    await workoutRepo.softDeleteWorkout(workout.id);
+    setDeleteOpen(false);
+    pushToast('Workout deleted', 'info');
+    navigate('/history');
+  };
+
+  const formatSetSummary = (exIdx: number, sIdx: number): string => {
+    const ex = activeData.exercises[exIdx];
+    const s = ex.sets[sIdx];
+    const tt = ex.trackingTypeSnapshot;
+    const effort = s.rpe !== null ? ` · ${formatEffortBadge(s.rpe, effortScale)}` : '';
+
+    switch (tt) {
+      case 'weight_reps':
+        return `${formatDecimal(s.weightKg ?? 0)} kg × ${s.reps ?? 0}${effort}`;
+      case 'weighted_bodyweight':
+        return `+${formatDecimal(s.weightKg ?? 0)} kg × ${s.reps ?? 0}${effort}`;
+      case 'assisted_bodyweight':
+        return `-${formatDecimal(s.weightKg ?? 0)} kg × ${s.reps ?? 0}${effort}`;
+      case 'bodyweight_reps':
+        return `BW × ${s.reps ?? 0}${effort}`;
+      case 'duration':
+        return `${formatDuration(s.durationSec)}${effort}`;
+      case 'weighted_duration':
+        return `+${formatDecimal(s.weightKg ?? 0)} kg · ${formatDuration(s.durationSec)}${effort}`;
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Top Bar */}
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => navigate('/history')}
+          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#121217] px-3 text-xs font-semibold text-[#C4C4D0] border border-white/[0.08] cursor-pointer"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          History
+        </button>
+
+        {!editing ? (
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={handleSaveAsTemplate}>
+              <BookmarkPlus className="h-3.5 w-3.5" />
+              Save Template
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setDraft(structuredClone(workout));
+                setEditing(true);
+              }}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              Edit
+            </Button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setEditing(false)}>
+              <X className="h-3.5 w-3.5" />
+              Cancel
+            </Button>
+            <Button size="sm" variant="success" onClick={handleSaveEdit} disabled={saving}>
+              <Check className="h-3.5 w-3.5" />
+              Save
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {/* Header Info */}
+      <div className="rounded-2xl border border-white/[0.08] bg-[#121217] p-4 space-y-2">
+        {editing && draft ? (
+          <>
+            <input
+              type="text"
+              value={draft.name}
+              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+              className="w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] px-3 py-2 text-lg font-bold text-[#F4F4F7] focus:border-[#3B82F6] focus:outline-none"
+            />
+            <textarea
+              value={draft.notes}
+              onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
+              rows={2}
+              placeholder="Workout notes..."
+              className="w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] p-2.5 text-xs text-[#F4F4F7] focus:border-[#3B82F6] focus:outline-none"
+            />
+          </>
+        ) : (
+          <>
+            <h1 className="text-xl font-extrabold text-[#F4F4F7]">{workout.name}</h1>
+            <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums text-[#8E8EA0]">
+              <span>
+                {new Date(workout.startedAt).toLocaleString('en-US', {
+                  weekday: 'short',
+                  month: 'short',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </span>
+              <span>·</span>
+              <span>{formatDuration(workout.durationSec)}</span>
+              {totalVolume > 0 && (
+                <>
+                  <span>·</span>
+                  <span className="font-semibold text-[#60A5FA]">{formatDecimal(totalVolume)} kg volume</span>
+                </>
+              )}
+            </div>
+            {workout.notes && (
+              <p className="pt-1 text-xs leading-relaxed text-[#C4C4D0]">{workout.notes}</p>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Exercise Breakdown */}
+      <div className="space-y-3">
+        {activeData.exercises.map((ex, exIdx) => {
+          const ss = supersetMeta.get(exIdx);
+          const tt = ex.trackingTypeSnapshot;
+          const hasWeight =
+            tt === 'weight_reps' ||
+            tt === 'weighted_bodyweight' ||
+            tt === 'assisted_bodyweight' ||
+            tt === 'weighted_duration';
+          const hasReps =
+            tt === 'weight_reps' ||
+            tt === 'bodyweight_reps' ||
+            tt === 'weighted_bodyweight' ||
+            tt === 'assisted_bodyweight';
+          const hasDur = tt === 'duration' || tt === 'weighted_duration';
+
+          return (
+            <div
+              key={ex.id}
+              className={`rounded-2xl border border-white/[0.08] bg-[#121217] p-4 ${
+                ss ? `border-l-4 ${ss.style.border}` : ''
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  {ss && (
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${ss.style.badgeBg} ${ss.style.text}`}
+                    >
+                      {ss.groupLabel}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/exercises/${ex.exerciseId}`)}
+                    className="truncate text-left text-base font-bold text-[#60A5FA] hover:underline cursor-pointer"
+                  >
+                    {ex.exerciseNameSnapshot}
+                  </button>
+                </div>
+              </div>
+
+              {ex.notes && !editing && (
+                <p className="mt-1 text-xs text-[#8E8EA0]">{ex.notes}</p>
+              )}
+
+              <div className="mt-3 space-y-2">
+                {ex.sets.map((s, sIdx) => {
+                  const label = getSetDisplayLabel(ex.sets, sIdx);
+                  if (!editing || !draft) {
+                    return (
+                      <div
+                        key={s.id}
+                        className="flex items-center justify-between gap-2 rounded-xl bg-[#1B1B24]/60 px-3 py-2 text-xs tabular-nums"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-[#121217] text-[11px] font-bold text-[#C4C4D0]">
+                            {label}
+                          </span>
+                          <span className="font-semibold text-[#F4F4F7]">
+                            {formatSetSummary(exIdx, sIdx)}
+                          </span>
+                        </div>
+                        {s.prFlags.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {s.prFlags.map((flag) => (
+                              <Badge key={flag} tone="amber">
+                                <Trophy className="h-2.5 w-2.5" />
+                                {flag.toUpperCase()}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
+
+                  // Edit mode
+                  const updateSetField = (patch: Partial<typeof s>) => {
+                    const nextEx = draft.exercises.map((item, i) =>
+                      i === exIdx
+                        ? {
+                            ...item,
+                            sets: item.sets.map((setItem, j) =>
+                              j === sIdx ? { ...setItem, ...patch } : setItem,
+                            ),
+                          }
+                        : item,
+                    );
+                    setDraft({ ...draft, exercises: nextEx });
+                  };
+
+                  return (
+                    <div
+                      key={s.id}
+                      className="flex items-center gap-2 rounded-xl bg-[#1B1B24]/70 p-2"
+                    >
+                      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#121217] text-xs font-bold text-[#C4C4D0]">
+                        {label}
+                      </span>
+                      {hasWeight && (
+                        <NumericInput
+                          mode="decimal"
+                          value={s.weightKg}
+                          prefix={
+                            tt === 'assisted_bodyweight'
+                              ? '-'
+                              : tt === 'weighted_bodyweight' || tt === 'weighted_duration'
+                                ? '+'
+                                : undefined
+                          }
+                          onCommit={(val) => updateSetField({ weightKg: val })}
+                          className="flex-1"
+                        />
+                      )}
+                      {hasReps && (
+                        <NumericInput
+                          mode="integer"
+                          value={s.reps}
+                          onCommit={(val) => updateSetField({ reps: val })}
+                          className="flex-1"
+                        />
+                      )}
+                      {hasDur && (
+                        <NumericInput
+                          mode="integer"
+                          value={s.durationSec}
+                          onCommit={(val) => updateSetField({ durationSec: val })}
+                          className="flex-1"
+                        />
+                      )}
+                      <NumericInput
+                        mode="decimal"
+                        value={s.rpe !== null ? Number(formatEffortValue(s.rpe, effortScale)) : null}
+                        placeholder={effortScale.toUpperCase()}
+                        min={effortScale === 'rpe' ? 5 : 0}
+                        max={effortScale === 'rpe' ? 10 : 5}
+                        onCommit={(val) =>
+                          updateSetField({
+                            rpe: val === null ? null : parseEffortInput(String(val), effortScale),
+                          })
+                        }
+                        className="w-16"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {!editing && (
+        <div className="pt-2">
+          <Button variant="danger" className="w-full" onClick={() => setDeleteOpen(true)}>
+            <Trash2 className="h-4 w-4" />
+            Delete Workout
+          </Button>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={deleteOpen}
+        title="Delete Workout?"
+        description="This workout will be removed from History and all Personal Records will be recalculated."
+        confirmLabel="Delete"
+        onConfirm={handleDelete}
+        onCancel={() => setDeleteOpen(false)}
+      />
+    </div>
+  );
+}

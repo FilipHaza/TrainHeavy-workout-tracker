@@ -1,0 +1,119 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useEffect, useState } from 'react';
+import { Outlet } from 'react-router-dom';
+import { settingsRepo } from '../../data/repositories/settingsRepo';
+import { workoutRepo } from '../../data/repositories/workoutRepo';
+import { ensureDatabaseSeeded } from '../../data/seed';
+import { ActiveWorkoutView } from '../../features/train/ActiveWorkoutView';
+import { acquireWakeLock, requestPersistentStorage } from '../../lib/pwa';
+import { useAppUiStore } from '../../stores/useAppUiStore';
+import { useRestTimerStore } from '../../stores/useRestTimerStore';
+import { ToastContainer } from '../ui/ToastContainer';
+import { ActiveWorkoutBar } from './ActiveWorkoutBar';
+import { BottomNav } from './BottomNav';
+
+export function AppShell() {
+  const [seeded, setSeeded] = useState(false);
+  const isWorkoutMinimized = useAppUiStore((s) => s.isWorkoutMinimized);
+  const pushToast = useAppUiStore((s) => s.pushToast);
+
+  const timerRunning = useRestTimerStore((s) => s.isRunning);
+  const timerKeepAwake = useRestTimerStore((s) => s.keepAwake);
+  const tickTimer = useRestTimerStore((s) => s.tick);
+  const justCompletedAt = useRestTimerStore((s) => s.justCompletedAt);
+  const syncTimerPrefs = useRestTimerStore((s) => s.syncPrefs);
+
+  useEffect(() => {
+    let mounted = true;
+    void (async () => {
+      await ensureDatabaseSeeded();
+      await requestPersistentStorage();
+      const s = await settingsRepo.get();
+      syncTimerPrefs({
+        keepAwake: s.wakeLockDuringRest,
+        soundEnabled: s.timerSoundEnabled,
+      });
+      if (mounted) setSeeded(true);
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [syncTimerPrefs]);
+
+  // Global rest timer ticker + visibilitychange wake-lock re-acquisition
+  useEffect(() => {
+    if (!timerRunning) return;
+
+    tickTimer();
+    const intervalId = window.setInterval(tickTimer, 250);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        tickTimer();
+        if (timerKeepAwake) {
+          void acquireWakeLock();
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [timerRunning, timerKeepAwake, tickTimer]);
+
+  useEffect(() => {
+    if (justCompletedAt) {
+      pushToast('Rest complete — next set!', 'success');
+    }
+  }, [justCompletedAt, pushToast]);
+
+  const activeWorkout = useLiveQuery(
+    async () => (seeded ? workoutRepo.getActiveWorkout() : undefined),
+    [seeded],
+  );
+  const settings = useLiveQuery(
+    async () => (seeded ? settingsRepo.get() : undefined),
+    [seeded],
+  );
+
+  if (!seeded || !settings) {
+    return (
+      <div className="flex min-h-[100dvh] items-center justify-center bg-[#09090B] text-xs font-semibold text-[#8E8EA0]">
+        Loading TrainHeavy...
+      </div>
+    );
+  }
+
+  const daysSinceBackup = settings.lastBackupAt
+    ? Math.floor((Date.now() - new Date(settings.lastBackupAt).getTime()) / (1000 * 60 * 60 * 24))
+    : null;
+  const backupDue =
+    settings.workoutsSinceBackup >= 10 || (daysSinceBackup !== null && daysSinceBackup >= 14);
+
+  const showFullActiveOverlay = Boolean(activeWorkout && !isWorkoutMinimized);
+
+  return (
+    <div className="min-h-[100dvh] bg-[#09090B] text-[#F4F4F7]">
+      <ToastContainer />
+
+      <main
+        className={`mx-auto max-w-lg px-4 pt-4 ${
+          activeWorkout && isWorkoutMinimized
+            ? 'pb-[calc(9.5rem+env(safe-area-inset-bottom,0px))]'
+            : 'pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))]'
+        }`}
+      >
+        <Outlet />
+      </main>
+
+      {activeWorkout && isWorkoutMinimized && <ActiveWorkoutBar workout={activeWorkout} />}
+      <BottomNav backupDue={backupDue} />
+
+      {showFullActiveOverlay && activeWorkout && (
+        <ActiveWorkoutView workout={activeWorkout} settings={settings} />
+      )}
+    </div>
+  );
+}

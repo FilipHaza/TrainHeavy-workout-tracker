@@ -1,0 +1,304 @@
+import { Check, Flame, Trash2, TrendingUp, Trophy } from 'lucide-react';
+import { useState } from 'react';
+import { NumericInput } from '../../components/ui/NumericInput';
+import { formatEffortValue, parseEffortInput } from '../../domain/effort';
+import { formatDecimal, formatDuration } from '../../domain/numbers';
+import { didBeatPreviousSet, formatPreviousSetText } from '../../domain/previousPairing';
+import { evaluateSetPRsAgainstBaseline, type ExerciseBaseline } from '../../domain/prEngine';
+import type { EffortScale, SetType, TrackingType, WorkoutSet } from '../../domain/types';
+
+interface SetRowProps {
+  set: WorkoutSet;
+  displayLabel: string;
+  previousSet: WorkoutSet | null;
+  trackingType: TrackingType;
+  effortScale: EffortScale;
+  priorBaseline: ExerciseBaseline;
+  canDelete: boolean;
+  onChange: (updated: WorkoutSet) => void;
+  onDelete: () => void;
+  onToggleComplete: (nextCompleted: boolean) => void;
+}
+
+const SET_TYPE_STYLES: Record<SetType, string> = {
+  warmup: 'bg-[#F59E0B]/15 text-[#FBBF24] border-[#F59E0B]/30',
+  working: 'bg-[#1B1B24] text-[#F4F4F7] border-white/[0.08]',
+  dropset: 'bg-[#38BDF8]/15 text-[#38BDF8] border-[#38BDF8]/30',
+  failure: 'bg-[#EF4444]/15 text-[#F87171] border-[#EF4444]/30',
+};
+
+export function SetRow({
+  set,
+  displayLabel,
+  previousSet,
+  trackingType,
+  effortScale,
+  priorBaseline,
+  canDelete,
+  onChange,
+  onDelete,
+  onToggleComplete,
+}: SetRowProps) {
+  const [typeMenuOpen, setTypeMenuOpen] = useState(false);
+
+  const hasWeightCol =
+    trackingType === 'weight_reps' ||
+    trackingType === 'weighted_bodyweight' ||
+    trackingType === 'assisted_bodyweight' ||
+    trackingType === 'weighted_duration';
+
+  const hasRepsCol =
+    trackingType === 'weight_reps' ||
+    trackingType === 'bodyweight_reps' ||
+    trackingType === 'weighted_bodyweight' ||
+    trackingType === 'assisted_bodyweight';
+
+  const hasDurationCol = trackingType === 'duration' || trackingType === 'weighted_duration';
+
+  const prevText = formatPreviousSetText(previousSet, trackingType, effortScale);
+
+  const weightPlaceholder =
+    previousSet?.weightKg !== null && previousSet?.weightKg !== undefined
+      ? formatDecimal(previousSet.weightKg)
+      : '0';
+  const repsPlaceholder =
+    previousSet?.reps !== null && previousSet?.reps !== undefined ? String(previousSet.reps) : '0';
+  const durationPlaceholder =
+    previousSet?.durationSec !== null && previousSet?.durationSec !== undefined
+      ? String(previousSet.durationSec)
+      : '0';
+  const effortPlaceholder =
+    previousSet?.rpe !== null && previousSet?.rpe !== undefined
+      ? formatEffortValue(previousSet.rpe, effortScale)
+      : effortScale === 'rpe'
+        ? '8'
+        : '2';
+
+  const handleCopyPrevious = () => {
+    if (!previousSet) return;
+    onChange({
+      ...set,
+      weightKg: hasWeightCol ? previousSet.weightKg : set.weightKg,
+      reps: hasRepsCol ? previousSet.reps : set.reps,
+      durationSec: hasDurationCol ? previousSet.durationSec : set.durationSec,
+      rpe: previousSet.rpe ?? set.rpe,
+    });
+  };
+
+  const handleCheckTap = () => {
+    const nextCompleted = !set.completed;
+    if (nextCompleted && previousSet) {
+      // Auto-fill blank fields from paired previous set on 1-tap complete
+      const filled: WorkoutSet = {
+        ...set,
+        weightKg: hasWeightCol ? (set.weightKg ?? previousSet.weightKg) : set.weightKg,
+        reps: hasRepsCol ? (set.reps ?? previousSet.reps) : set.reps,
+        durationSec: hasDurationCol ? (set.durationSec ?? previousSet.durationSec) : set.durationSec,
+        rpe: set.rpe ?? previousSet.rpe,
+        completed: true,
+        completedAt: new Date().toISOString(),
+      };
+      onChange(filled);
+      onToggleComplete(true);
+      return;
+    }
+
+    onToggleComplete(nextCompleted);
+  };
+
+  // Live PR check without mutating priorBaseline
+  const livePRFlags =
+    set.completed && set.setType !== 'warmup' && priorBaseline.hasPriorHistory
+      ? evaluateSetPRsAgainstBaseline(set, trackingType, { ...priorBaseline })
+      : [];
+  const beatPrevious = didBeatPreviousSet(set, previousSet, trackingType);
+
+  const effortValue =
+    set.rpe !== null ? Number(formatEffortValue(set.rpe, effortScale)) : null;
+
+  return (
+    <div className="space-y-1.5">
+      <div
+        className={`grid items-center gap-1 rounded-xl px-1 py-1 transition-colors ${
+          set.completed ? 'bg-[#10B981]/12' : 'bg-transparent'
+        }`}
+        style={{
+          gridTemplateColumns:
+            hasWeightCol && hasRepsCol
+              ? '30px minmax(0,1fr) 54px 46px 42px 44px'
+              : hasWeightCol && hasDurationCol
+                ? '30px minmax(0,1fr) 54px 52px 42px 44px'
+                : '30px minmax(0,1fr) 62px 44px 44px',
+        }}
+      >
+        {/* Set type badge */}
+        <button
+          type="button"
+          onClick={() => setTypeMenuOpen((v) => !v)}
+          aria-label={`Set ${displayLabel} options`}
+          className={`flex h-9 w-[30px] items-center justify-center rounded-lg border text-xs font-bold tabular-nums cursor-pointer ${
+            SET_TYPE_STYLES[set.setType]
+          }`}
+        >
+          {displayLabel}
+        </button>
+
+        {/* Previous paired performance (tap to copy) */}
+        <button
+          type="button"
+          onClick={handleCopyPrevious}
+          disabled={!previousSet}
+          title={previousSet ? 'Tap to copy previous values' : undefined}
+          className={`flex min-h-[36px] flex-col items-start justify-center rounded-lg px-1 text-left leading-tight tabular-nums ${
+            previousSet
+              ? 'text-[11px] font-medium text-[#8E8EA0] hover:bg-white/[0.05] hover:text-[#F4F4F7] cursor-pointer'
+              : 'text-[11px] text-[#555568]'
+          }`}
+        >
+          <span className="break-words">{prevText}</span>
+          {set.completed && (livePRFlags.length > 0 || beatPrevious) && (
+            <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold">
+              {livePRFlags.length > 0 ? (
+                <span className="inline-flex items-center gap-0.5 text-[#F59E0B]">
+                  <Trophy className="h-2.5 w-2.5" />
+                  PR
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-0.5 text-[#10B981]">
+                  <TrendingUp className="h-2.5 w-2.5" />
+                </span>
+              )}
+            </span>
+          )}
+        </button>
+
+        {/* Weight / Added / Assisted input */}
+        {hasWeightCol && (
+          <NumericInput
+            mode="decimal"
+            value={set.weightKg}
+            placeholder={weightPlaceholder}
+            prefix={
+              trackingType === 'weighted_bodyweight' || trackingType === 'weighted_duration'
+                ? '+'
+                : trackingType === 'assisted_bodyweight'
+                  ? '-'
+                  : undefined
+            }
+            min={0}
+            ariaLabel={`Set ${displayLabel} weight`}
+            onCommit={(next) => onChange({ ...set, weightKg: next })}
+          />
+        )}
+
+        {/* Reps input */}
+        {hasRepsCol && (
+          <NumericInput
+            mode="integer"
+            value={set.reps}
+            placeholder={repsPlaceholder}
+            min={0}
+            ariaLabel={`Set ${displayLabel} reps`}
+            onCommit={(next) => onChange({ ...set, reps: next })}
+          />
+        )}
+
+        {/* Duration seconds input */}
+        {hasDurationCol && (
+          <NumericInput
+            mode="integer"
+            value={set.durationSec}
+            placeholder={durationPlaceholder}
+            min={0}
+            ariaLabel={`Set ${displayLabel} duration seconds`}
+            onCommit={(next) => onChange({ ...set, durationSec: next })}
+          />
+        )}
+
+        {/* RPE / RIR input */}
+        <NumericInput
+          mode="decimal"
+          value={effortValue}
+          placeholder={effortPlaceholder}
+          min={effortScale === 'rpe' ? 5 : 0}
+          max={effortScale === 'rpe' ? 10 : 5}
+          ariaLabel={`Set ${displayLabel} ${effortScale.toUpperCase()}`}
+          onCommit={(next) => {
+            if (next === null) {
+              onChange({ ...set, rpe: null });
+            } else {
+              const rpe = parseEffortInput(String(next), effortScale);
+              onChange({ ...set, rpe });
+            }
+          }}
+        />
+
+        {/* Check-off button (>=44x44px touch target) */}
+        <button
+          type="button"
+          onClick={handleCheckTap}
+          aria-label={set.completed ? `Uncheck set ${displayLabel}` : `Complete set ${displayLabel}`}
+          className={`flex h-11 w-11 items-center justify-center rounded-xl border transition-all cursor-pointer ${
+            set.completed
+              ? 'border-[#10B981] bg-[#10B981] text-[#052E1C] shadow-xs'
+              : 'border-white/[0.1] bg-[#1B1B24] text-[#8E8EA0] hover:border-white/25 hover:text-[#F4F4F7]'
+          }`}
+        >
+          <Check className="h-5 w-5 stroke-[2.75]" />
+        </button>
+      </div>
+
+      {/* Inline set type & delete action bar */}
+      {typeMenuOpen && (
+        <div className="flex items-center justify-between gap-1.5 rounded-xl border border-white/[0.08] bg-[#1B1B24] px-2.5 py-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { type: 'warmup', label: 'Warm-up (W)', cls: 'text-[#FBBF24]' },
+                { type: 'working', label: 'Working', cls: 'text-[#F4F4F7]' },
+                { type: 'dropset', label: 'Dropset (D)', cls: 'text-[#38BDF8]' },
+                { type: 'failure', label: 'Failure (F)', cls: 'text-[#F87171]' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.type}
+                type="button"
+                onClick={() => {
+                  onChange({ ...set, setType: opt.type });
+                  setTypeMenuOpen(false);
+                }}
+                className={`rounded-lg px-2 py-1 text-[11px] font-semibold cursor-pointer ${
+                  set.setType === opt.type ? 'bg-[#3B82F6]/20 ring-1 ring-[#3B82F6]' : 'bg-[#121217]'
+                } ${opt.cls}`}
+              >
+                {opt.type === 'failure' && <Flame className="mr-0.5 inline h-3 w-3" />}
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {canDelete && (
+            <button
+              type="button"
+              onClick={() => {
+                setTypeMenuOpen(false);
+                onDelete();
+              }}
+              aria-label="Delete set"
+              className="flex h-8 items-center gap-1 rounded-lg bg-[#EF4444]/15 px-2.5 text-[11px] font-semibold text-[#F87171] cursor-pointer"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Remove
+            </button>
+          )}
+        </div>
+      )}
+
+      {hasDurationCol && set.durationSec !== null && set.durationSec >= 60 && (
+        <div className="px-2 text-[10px] tabular-nums text-[#8E8EA0]">
+          Hold time: {formatDuration(set.durationSec)}
+        </div>
+      )}
+    </div>
+  );
+}

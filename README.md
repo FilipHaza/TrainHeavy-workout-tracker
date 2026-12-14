@@ -2,7 +2,7 @@
 
 Offline-first, mobile-first **PWA workout tracker** for gym strength training and calisthenics. Built with React, TypeScript, Tailwind CSS, Dexie.js (IndexedDB), Recharts, and Workbox.
 
-**Live App:** [filiphaza.github.io/Workout-tracker](https://filiphaza.github.io/Workout-tracker/)
+**Live App:** [filiphaza.github.io/TrainHeavy-workout-tracker](https://filiphaza.github.io/TrainHeavy-workout-tracker/)
 
 > **Why I built this:** TrainHeavy started as a personal project because I didn't want to pay recurring subscriptions for overpriced workout tracking apps. I'm sharing it publicly on GitHub so anyone can use it for free — 100% locally in their browser, or paired with their own free Firebase database for automatic multi-device sync.
 

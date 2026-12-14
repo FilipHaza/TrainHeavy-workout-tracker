@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { db } from '../../data/db';
 import { settingsRepo } from '../../data/repositories/settingsRepo';
 import { workoutRepo } from '../../data/repositories/workoutRepo';
@@ -15,6 +15,7 @@ import { ActiveWorkoutBar } from './ActiveWorkoutBar';
 import { BottomNav } from './BottomNav';
 
 export function AppShell() {
+  const { pathname } = useLocation();
   const [seeded, setSeeded] = useState(false);
   const isWorkoutMinimized = useAppUiStore((s) => s.isWorkoutMinimized);
   const pushToast = useAppUiStore((s) => s.pushToast);
@@ -24,6 +25,10 @@ export function AppShell() {
   const tickTimer = useRestTimerStore((s) => s.tick);
   const justCompletedAt = useRestTimerStore((s) => s.justCompletedAt);
   const syncTimerPrefs = useRestTimerStore((s) => s.syncPrefs);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
 
   useEffect(() => {
     let mounted = true;
@@ -103,10 +108,14 @@ export function AppShell() {
 
   return (
     <div className="min-h-[100dvh] bg-[#09090B] text-[#F4F4F7]">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-0 z-30 h-[env(safe-area-inset-top,0px)] bg-[#09090B]/95 backdrop-blur-md"
+      />
       <ToastContainer />
 
       <main
-        className={`mx-auto max-w-lg px-4 pt-4 ${
+        className={`mx-auto max-w-lg px-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] ${
           activeWorkout && isWorkoutMinimized
             ? 'pb-[calc(9.5rem+env(safe-area-inset-bottom,0px))]'
             : 'pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))]'

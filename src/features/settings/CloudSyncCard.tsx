@@ -20,7 +20,9 @@ import { useSyncStore } from '../../stores/useSyncStore';
 
 function formatRelativeSyncTime(iso: string | null): string {
   if (!iso) return 'Not synced yet';
-  const diffSec = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));
+  const parsedMs = Date.parse(iso);
+  if (!Number.isFinite(parsedMs)) return 'Not synced yet';
+  const diffSec = Math.max(0, Math.floor((Date.now() - parsedMs) / 1000));
   if (diffSec < 15) return 'Just now';
   if (diffSec < 60) return `${diffSec}s ago`;
   const diffMin = Math.floor(diffSec / 60);

@@ -4,11 +4,15 @@ Offline-first, mobile-first **PWA workout tracker** for gym strength training an
 
 **Live App:** [filiphaza.github.io/Workout-tracker](https://filiphaza.github.io/Workout-tracker/)
 
+> **Why I built this:** TrainHeavy started as a personal project because I didn't want to pay recurring subscriptions for overpriced workout tracking apps. I'm sharing it publicly on GitHub so anyone can use it for free — 100% locally in their browser, or paired with their own free Firebase database for automatic multi-device sync.
+
 ## Key Features
 
 - **100% Offline-First & Private PWA**:
   - Installable on iOS/Android Home Screen (`manifest.webmanifest`, Workbox Service Worker, `navigator.storage.persist()`).
-  - All workouts, templates, custom exercises, and bodyweight logs stay strictly on your device in IndexedDB — zero accounts, zero tracking, zero external font or API requests.
+  - All workouts, templates, custom exercises, and bodyweight logs stay strictly on your device in IndexedDB — zero accounts, zero tracking, zero external font or API requests by default.
+- **Optional Cloud Sync (Bring Your Own Firebase)**:
+  - Pair the app with your own free **Firebase (Auth + Firestore)** project for automatic two-way sync between iPhone PWA and desktop — without relying on anyone else's server.
 - **Home Weekly Dashboard & Bodyweight Tracker**:
   - Interactive Mon–Sun weekly calendar with completed workout drill-down and total workouts counter.
   - Weekly **18-muscle anatomical body map** showing primary/secondary muscle volume trained that week.
@@ -36,6 +40,23 @@ Offline-first, mobile-first **PWA workout tracker** for gym strength training an
   - 1-tap Web Share / download JSON backup (merge or replace restore with schema validation) and RFC 4180 CSV export (with formula-injection protection).
   - Smart CSV/Arrow importer with column mapping and AI screenshot extraction prompt.
 
+## Optional Cloud Sync: How to Pair with Firebase (~3 min)
+
+TrainHeavy works 100% locally out of the box with no account required. If you want automatic backup and sync across your devices using your **own** free Firebase **Spark** project (never pauses, no credit card required):
+
+1. **Create a Firebase project:** Go to [console.firebase.google.com](https://console.firebase.google.com) and click **Create a project** (Spark Free plan).
+2. **Enable Email/Password Auth & add your user:**
+   - Open **Build → Authentication → Get started → Sign-in method**, enable **Email/Password**, and click **Save**.
+   - Switch to the **Users** tab → **Add user** and create your personal email & password.
+3. **Create Firestore Database & lock it to your account:**
+   - Open **Build → Firestore Database → Create database**, choose a region (e.g. `eur3` Europe), select **Start in production mode** (skip scheduled backups), and click **Create**.
+   - Open the **Rules** tab, paste the contents of [`firestore.rules`](firestore.rules), replace `'YOUR_EMAIL@example.com'` with your email from step 2, and click **Publish**.
+4. **Get your 4 Web App config values:**
+   - Open **Project Settings → General → Your apps**, click **`</>` (Web)** to register an app, and copy `apiKey`, `authDomain`, `projectId`, and `appId`.
+5. **Connect in TrainHeavy:**
+   - **Quickest (no fork needed):** Open **Settings → Cloud Sync (Firebase) → Use Custom Firebase Project (BYO)**, paste the 4 values, click **Save Config**, and sign in with your email & password. Your config stays locally on your device.
+   - **Self-hosted fork:** Add the 4 values as GitHub Actions Repository Variables (`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID`) or in a local `.env` file (see [`.env.example`](.env.example)), then run the deploy workflow.
+
 ## Development
 
 ```bash
@@ -51,17 +72,6 @@ npm run test
 npm run build
 npm run preview
 ```
-
-## Optional Cloud Sync (Bring Your Own Firebase)
-
-TrainHeavy works 100% locally out of the box. If you want automatic multi-device sync (iPhone PWA ↔ desktop) backed by your **own** free Firebase Spark project:
-
-1. Create a free Firebase project at [console.firebase.google.com](https://console.firebase.google.com).
-2. Enable **Authentication → Sign-in method → Email/Password**, then create your personal user in **Authentication → Users → Add user**.
-3. Create a **Cloud Firestore** database (e.g. `eur3` Europe) in production mode and paste [`firestore.rules`](firestore.rules) into the **Rules** tab (replace `YOUR_EMAIL@example.com` with your email).
-4. In **Project Settings → General → Your apps**, register a Web App and copy `apiKey`, `authDomain`, `projectId`, and `appId`:
-   - **Self-hosted fork**: add them as GitHub Actions Repository Variables (`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID`) or in a local `.env` (see [`.env.example`](.env.example)).
-   - **Without forking**: open **Settings → Cloud Sync → Use Custom Firebase Project (BYO)** and enter those 4 values directly in your browser.
 
 ## Deployment
 

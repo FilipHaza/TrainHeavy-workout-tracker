@@ -1,8 +1,10 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { TrainHeavyDB } from '../db';
 import { ensureDatabaseSeeded } from '../seed';
+import { bodyWeightRepo } from '../repositories/bodyWeightRepo';
 import { templateRepo } from '../repositories/templateRepo';
 import { hasWorkoutDivergedFromTemplate, workoutRepo } from '../repositories/workoutRepo';
+import { validateBackupPayload } from '../../domain/backup';
 import { generateId } from '../../lib/id';
 
 describe('IndexedDB seeding, templates & workout lifecycle', () => {
@@ -17,7 +19,7 @@ describe('IndexedDB seeding, templates & workout lifecycle', () => {
     const exercises = await testDb.exercises.toArray();
     const templates = await templateRepo.list(testDb);
 
-    expect(exercises.length).toBeGreaterThanOrEqual(80);
+    expect(exercises.length).toBeGreaterThanOrEqual(85);
     expect(templates.map((t) => t.name)).toEqual(['Upper A', 'Lower A', 'Calisthenics & Core']);
 
     // Delete all starter templates
@@ -153,5 +155,71 @@ describe('IndexedDB seeding, templates & workout lifecycle', () => {
 
     await workoutRepo.softDeleteWorkout(completed.id, testDb);
     expect((await testDb.settings.get('app'))?.workoutsSinceBackup).toBe(0);
+  });
+
+  it('logs, updates, lists, and deletes bodyweight entries', async () => {
+    const first = await bodyWeightRepo.logWeight(
+      { date: '2026-12-10', weightKg: 82.4, note: 'Morning' },
+      testDb,
+    );
+    const second = await bodyWeightRepo.logWeight(
+      { date: '2026-12-14', weightKg: 81.8, note: 'Fasted' },
+      testDb,
+    );
+
+    const listed = await bodyWeightRepo.list(testDb);
+    expect(listed.map((e) => e.weightKg)).toEqual([81.8, 82.4]);
+
+    await bodyWeightRepo.update(second.id, { weightKg: 81.6 }, testDb);
+    await bodyWeightRepo.softDelete(first.id, testDb);
+
+    const after = await bodyWeightRepo.list(testDb);
+    expect(after).toHaveLength(1);
+    expect(after[0].weightKg).toBe(81.6);
+  });
+
+  it('migrates v1 database exercises and restores v1 JSON backups with legacy muscle names', async () => {
+    // Simulate an existing v1 custom exercise + outdated seeded exercise + v1 settings
+    await testDb.settings.update('app', { muscleTaxonomyVersion: 1 });
+    await testDb.exercises.put({
+      id: 'custom-v1-chest',
+      name: 'Custom Guillotine Press',
+      trackingType: 'weight_reps',
+      category: 'strength',
+      primaryMuscle: 'chest' as unknown as 'lower_chest',
+      secondaryMuscles: ['shoulders' as unknown as 'front_delts'],
+      equipment: 'barbell',
+      isCustom: true,
+      isArchived: false,
+      defaultRestSec: 90,
+      notes: '',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      deletedAt: null,
+    });
+    await testDb.exercises.delete('ex-hip-adduction-machine');
+
+    await ensureDatabaseSeeded(testDb);
+
+    const migratedCustom = await testDb.exercises.get('custom-v1-chest');
+    expect(migratedCustom?.primaryMuscle).toBe('lower_chest');
+    expect(migratedCustom?.secondaryMuscles).toEqual(
+      expect.arrayContaining(['upper_chest', 'front_delts', 'side_delts']),
+    );
+    expect(await testDb.exercises.get('ex-hip-adduction-machine')).toBeDefined();
+
+    // Validate v1 JSON backup payload normalization
+    const v1Json = JSON.stringify({
+      schemaVersion: 1,
+      appName: 'TrainHeavy',
+      exportedAt: '2026-12-01T00:00:00.000Z',
+      exercises: [migratedCustom],
+      templates: [],
+      workouts: [],
+      settings: await testDb.settings.get('app'),
+    });
+    const validation = validateBackupPayload(v1Json);
+    expect(validation.valid).toBe(true);
+    expect(validation.stats?.bodyWeightEntries).toBe(0);
   });
 });

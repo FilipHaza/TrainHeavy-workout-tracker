@@ -15,17 +15,23 @@ export type PRType = 'weight' | '1rm' | 'reps' | 'duration' | 'volume';
 export type ExerciseCategory = 'strength' | 'calisthenics';
 
 export type MuscleGroup =
-  | 'chest'
-  | 'back'
-  | 'shoulders'
-  | 'quads'
-  | 'hamstrings'
-  | 'glutes'
-  | 'calves'
+  | 'upper_chest'
+  | 'lower_chest'
+  | 'front_delts'
+  | 'side_delts'
+  | 'rear_delts'
+  | 'lats'
+  | 'upper_back'
   | 'biceps'
   | 'triceps'
   | 'forearms'
-  | 'core'
+  | 'abs'
+  | 'obliques'
+  | 'quads'
+  | 'hamstrings'
+  | 'glutes'
+  | 'adductors'
+  | 'calves'
   | 'full_body';
 
 export type Equipment =
@@ -126,6 +132,12 @@ export interface Workout extends SyncMetadata {
   exercises: WorkoutExercise[];
 }
 
+export interface BodyWeightEntry extends SyncMetadata {
+  date: string; // YYYY-MM-DD local date
+  weightKg: number;
+  note: string;
+}
+
 export interface Settings {
   id: 'app';
   effortScale: EffortScale;
@@ -137,33 +149,54 @@ export interface Settings {
   workoutsSinceBackup: number;
   unit: 'kg';
   hasSeededDefaults: boolean;
+  profileName?: string;
+  heightCm?: number | null;
+  targetWeightKg?: number | null;
+  muscleTaxonomyVersion?: number;
   updatedAt: string;
 }
 
 export interface BackupPayload {
-  schemaVersion: 1;
+  schemaVersion: 1 | 2;
   appName: 'TrainHeavy';
   exportedAt: string;
   exercises: Exercise[];
   templates: Template[];
   workouts: Workout[];
+  bodyWeightEntries?: BodyWeightEntry[];
   settings: Settings;
 }
 
 export const MUSCLE_LABELS: Record<MuscleGroup, string> = {
-  chest: 'Chest',
-  back: 'Back',
-  shoulders: 'Shoulders',
-  quads: 'Quads',
-  hamstrings: 'Hamstrings',
-  glutes: 'Glutes',
-  calves: 'Calves',
+  upper_chest: 'Upper Chest',
+  lower_chest: 'Lower Chest',
+  front_delts: 'Front Delts',
+  side_delts: 'Side Delts',
+  rear_delts: 'Rear Delts',
+  lats: 'Lats',
+  upper_back: 'Upper Back',
   biceps: 'Biceps',
   triceps: 'Triceps',
   forearms: 'Forearms',
-  core: 'Core',
+  abs: 'Abs',
+  obliques: 'Obliques',
+  quads: 'Quads',
+  hamstrings: 'Hamstrings',
+  glutes: 'Glutes',
+  adductors: 'Adductors (Groin)',
+  calves: 'Calves',
   full_body: 'Full Body',
 };
+
+export const MUSCLE_OPTGROUPS: Array<{ label: string; muscles: MuscleGroup[] }> = [
+  { label: 'Chest', muscles: ['upper_chest', 'lower_chest'] },
+  { label: 'Shoulders', muscles: ['front_delts', 'side_delts', 'rear_delts'] },
+  { label: 'Back', muscles: ['lats', 'upper_back'] },
+  { label: 'Arms', muscles: ['biceps', 'triceps', 'forearms'] },
+  { label: 'Core', muscles: ['abs', 'obliques'] },
+  { label: 'Legs & Hips', muscles: ['quads', 'hamstrings', 'glutes', 'adductors', 'calves'] },
+  { label: 'Other', muscles: ['full_body'] },
+];
 
 export const EQUIPMENT_LABELS: Record<Equipment, string> = {
   barbell: 'Barbell',

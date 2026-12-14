@@ -496,7 +496,7 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
             {jsonValidation?.valid && jsonValidation.stats && (
               <div className="space-y-3 rounded-2xl border border-[#10B981]/30 bg-[#10B981]/10 p-4">
                 <div className="text-xs font-bold text-[#34D399]">Valid TrainHeavy Backup Found</div>
-                <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                <div className="grid grid-cols-4 gap-2 text-center text-xs">
                   <div className="rounded-lg bg-[#121217] p-2">
                     <div className="text-[#8E8EA0]">Exercises</div>
                     <div className="font-bold tabular-nums text-[#F4F4F7]">
@@ -513,6 +513,12 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
                     <div className="text-[#8E8EA0]">Workouts</div>
                     <div className="font-bold tabular-nums text-[#F4F4F7]">
                       {jsonValidation.stats.completedWorkouts}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-[#121217] p-2">
+                    <div className="text-[#8E8EA0]">Weights</div>
+                    <div className="font-bold tabular-nums text-[#10B981]">
+                      {jsonValidation.stats.bodyWeightEntries}
                     </div>
                   </div>
                 </div>

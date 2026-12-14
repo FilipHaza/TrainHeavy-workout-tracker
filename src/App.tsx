@@ -4,6 +4,7 @@ import { ExerciseDetailPage } from './features/exercises/ExerciseDetailPage';
 import { ExercisesPage } from './features/exercises/ExercisesPage';
 import { HistoryPage } from './features/history/HistoryPage';
 import { WorkoutDetailPage } from './features/history/WorkoutDetailPage';
+import { HomePage } from './features/home/HomePage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { TrainPage } from './features/train/TrainPage';
 
@@ -12,7 +13,8 @@ export function App() {
     <BrowserRouter basename={import.meta.env.BASE_URL}>
       <Routes>
         <Route element={<AppShell />}>
-          <Route path="/" element={<TrainPage />} />
+          <Route path="/" element={<HomePage />} />
+          <Route path="/train" element={<TrainPage />} />
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/history/:workoutId" element={<WorkoutDetailPage />} />
           <Route path="/exercises" element={<ExercisesPage />} />

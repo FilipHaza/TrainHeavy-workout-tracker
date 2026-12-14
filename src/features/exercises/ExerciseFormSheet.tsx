@@ -6,6 +6,7 @@ import { exerciseRepo } from '../../data/repositories/exerciseRepo';
 import {
   EQUIPMENT_LABELS,
   MUSCLE_LABELS,
+  MUSCLE_OPTGROUPS,
   TRACKING_TYPE_LABELS,
   type Equipment,
   type Exercise,
@@ -45,7 +46,7 @@ export function ExerciseFormSheet({
   const [name, setName] = useState('');
   const [category, setCategory] = useState<ExerciseCategory>('strength');
   const [trackingType, setTrackingType] = useState<TrackingType>('weight_reps');
-  const [primaryMuscle, setPrimaryMuscle] = useState<MuscleGroup>('chest');
+  const [primaryMuscle, setPrimaryMuscle] = useState<MuscleGroup>('lower_chest');
   const [secondaryMuscles, setSecondaryMuscles] = useState<MuscleGroup[]>([]);
   const [equipment, setEquipment] = useState<Equipment>('barbell');
   const [defaultRestSec, setDefaultRestSec] = useState<number | null>(90);
@@ -67,7 +68,7 @@ export function ExerciseFormSheet({
       setName('');
       setCategory('strength');
       setTrackingType('weight_reps');
-      setPrimaryMuscle('chest');
+      setPrimaryMuscle('lower_chest');
       setSecondaryMuscles([]);
       setEquipment('barbell');
       setDefaultRestSec(90);
@@ -197,10 +198,14 @@ export function ExerciseFormSheet({
               onChange={(e) => setPrimaryMuscle(e.target.value as MuscleGroup)}
               className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] px-3 text-sm text-[#F4F4F7] focus:border-[#3B82F6] focus:outline-none"
             >
-              {MUSCLES.map((m) => (
-                <option key={m} value={m} className="bg-[#121217]">
-                  {MUSCLE_LABELS[m]}
-                </option>
+              {MUSCLE_OPTGROUPS.map((grp) => (
+                <optgroup key={grp.label} label={grp.label} className="bg-[#121217]">
+                  {grp.muscles.map((m) => (
+                    <option key={m} value={m} className="bg-[#121217]">
+                      {MUSCLE_LABELS[m]}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>

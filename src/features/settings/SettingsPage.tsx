@@ -58,10 +58,11 @@ export function SettingsPage() {
     workoutsSinceBackup >= 10 || (daysSinceBackup !== null && daysSinceBackup >= 14);
 
   const handleJsonBackup = async () => {
-    const [exercises, templates, workouts, currentSettings] = await Promise.all([
+    const [exercises, templates, workouts, bodyWeightEntries, currentSettings] = await Promise.all([
       db.exercises.toArray(),
       db.templates.toArray(),
       db.workouts.toArray(),
+      db.bodyWeightEntries.toArray(),
       settingsRepo.get(),
     ]);
 
@@ -69,6 +70,7 @@ export function SettingsPage() {
       exercises,
       templates,
       workouts,
+      bodyWeightEntries,
       settings: currentSettings,
     });
 

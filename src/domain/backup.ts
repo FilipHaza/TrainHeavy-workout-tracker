@@ -1,20 +1,23 @@
 import { formatEffortValue } from './effort';
+import { normalizeExerciseMuscles } from './muscles';
 import { formatDecimal } from './numbers';
-import type { BackupPayload, Exercise, Settings, Template, Workout } from './types';
+import type { BackupPayload, BodyWeightEntry, Exercise, Settings, Template, Workout } from './types';
 
 export function buildBackupPayload(params: {
   exercises: Exercise[];
   templates: Template[];
   workouts: Workout[];
+  bodyWeightEntries?: BodyWeightEntry[];
   settings: Settings;
 }): BackupPayload {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     appName: 'TrainHeavy',
     exportedAt: new Date().toISOString(),
     exercises: params.exercises,
     templates: params.templates,
     workouts: params.workouts,
+    bodyWeightEntries: params.bodyWeightEntries ?? [],
     settings: params.settings,
   };
 }
@@ -27,6 +30,7 @@ export interface BackupValidationResult {
     exercises: number;
     templates: number;
     completedWorkouts: number;
+    bodyWeightEntries: number;
     exportedAt: string;
   };
 }
@@ -37,7 +41,7 @@ export function validateBackupPayload(rawText: string): BackupValidationResult {
     if (!parsed || typeof parsed !== 'object') {
       return { valid: false, error: 'Invalid JSON object.' };
     }
-    if (parsed.schemaVersion !== 1) {
+    if (parsed.schemaVersion !== 1 && parsed.schemaVersion !== 2) {
       return { valid: false, error: 'Unsupported backup schema version.' };
     }
     if (!Array.isArray(parsed.exercises) || !Array.isArray(parsed.templates) || !Array.isArray(parsed.workouts)) {
@@ -47,19 +51,38 @@ export function validateBackupPayload(rawText: string): BackupValidationResult {
       return { valid: false, error: 'Backup is missing settings metadata.' };
     }
 
-    const activeExercises = parsed.exercises.filter((e) => e && e.deletedAt === null).length;
+    const normalizedExercises: Exercise[] = parsed.exercises.map((ex) => {
+      const norm = normalizeExerciseMuscles(ex.primaryMuscle, ex.secondaryMuscles ?? []);
+      return {
+        ...ex,
+        primaryMuscle: norm.primaryMuscle,
+        secondaryMuscles: norm.secondaryMuscles,
+      };
+    });
+
+    const bodyWeightEntries: BodyWeightEntry[] = Array.isArray(parsed.bodyWeightEntries)
+      ? parsed.bodyWeightEntries
+      : [];
+
+    const activeExercises = normalizedExercises.filter((e) => e && e.deletedAt === null).length;
     const activeTemplates = parsed.templates.filter((t) => t && t.deletedAt === null).length;
     const completedWorkouts = parsed.workouts.filter(
       (w) => w && w.deletedAt === null && w.status === 'completed',
     ).length;
+    const activeWeights = bodyWeightEntries.filter((b) => b && b.deletedAt === null).length;
 
     return {
       valid: true,
-      payload: parsed as BackupPayload,
+      payload: {
+        ...(parsed as BackupPayload),
+        exercises: normalizedExercises,
+        bodyWeightEntries,
+      },
       stats: {
         exercises: activeExercises,
         templates: activeTemplates,
         completedWorkouts,
+        bodyWeightEntries: activeWeights,
         exportedAt: parsed.exportedAt ?? new Date().toISOString(),
       },
     };

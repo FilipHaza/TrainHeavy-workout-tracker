@@ -1,7 +1,10 @@
 import { db, type TrainHeavyDB } from './db';
 import { SEED_EXERCISES } from './seedExercises';
 import { SEED_TEMPLATES } from './seedTemplates';
+import { normalizeExerciseMuscles } from '../domain/muscles';
 import type { Settings } from '../domain/types';
+
+export const CURRENT_MUSCLE_TAXONOMY_VERSION = 2;
 
 export function createDefaultSettings(): Settings {
   return {
@@ -15,6 +18,10 @@ export function createDefaultSettings(): Settings {
     workoutsSinceBackup: 0,
     unit: 'kg',
     hasSeededDefaults: false,
+    profileName: '',
+    heightCm: null,
+    targetWeightKg: null,
+    muscleTaxonomyVersion: CURRENT_MUSCLE_TAXONOMY_VERSION,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -30,6 +37,7 @@ export async function ensureDatabaseSeeded(database: TrainHeavyDB = db): Promise
     await database.transaction('rw', database.exercises, database.templates, database.settings, async () => {
       const existingSettings = await database.settings.get('app');
       const settings = existingSettings ?? createDefaultSettings();
+      const now = new Date().toISOString();
 
       if (!settings.hasSeededDefaults) {
         // Seed exercises without overwriting user customizations if any already exist
@@ -45,9 +53,51 @@ export async function ensureDatabaseSeeded(database: TrainHeavyDB = db): Promise
         }
 
         await database.settings.put({
+          ...createDefaultSettings(),
           ...settings,
           hasSeededDefaults: true,
-          updatedAt: new Date().toISOString(),
+          muscleTaxonomyVersion: CURRENT_MUSCLE_TAXONOMY_VERSION,
+          updatedAt: now,
+        });
+        return;
+      }
+
+      // Migrate existing v1 devices cleanly to v2 muscle taxonomy + new default exercises
+      if ((settings.muscleTaxonomyVersion ?? 1) < CURRENT_MUSCLE_TAXONOMY_VERSION) {
+        const seedMap = new Map(SEED_EXERCISES.map((ex) => [ex.id, ex]));
+        const existingExercises = await database.exercises.toArray();
+        const existingIds = new Set(existingExercises.map((ex) => ex.id));
+
+        const updatedExercises = existingExercises.map((ex) => {
+          const seedMatch = seedMap.get(ex.id);
+          if (!ex.isCustom && seedMatch) {
+            return {
+              ...ex,
+              primaryMuscle: seedMatch.primaryMuscle,
+              secondaryMuscles: seedMatch.secondaryMuscles,
+              updatedAt: now,
+            };
+          }
+          const normalized = normalizeExerciseMuscles(
+            ex.primaryMuscle,
+            ex.secondaryMuscles ?? [],
+          );
+          return {
+            ...ex,
+            primaryMuscle: normalized.primaryMuscle,
+            secondaryMuscles: normalized.secondaryMuscles,
+            updatedAt: now,
+          };
+        });
+
+        const newSeeds = SEED_EXERCISES.filter((s) => !existingIds.has(s.id));
+        await database.exercises.bulkPut([...updatedExercises, ...newSeeds]);
+
+        await database.settings.put({
+          ...createDefaultSettings(),
+          ...settings,
+          muscleTaxonomyVersion: CURRENT_MUSCLE_TAXONOMY_VERSION,
+          updatedAt: now,
         });
       } else if (!existingSettings) {
         await database.settings.put(settings);

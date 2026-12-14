@@ -8,6 +8,7 @@ import { db } from '../../data/db';
 import {
   EQUIPMENT_LABELS,
   MUSCLE_LABELS,
+  MUSCLE_OPTGROUPS,
   type Exercise,
   type ExerciseCategory,
   type MuscleGroup,
@@ -138,10 +139,14 @@ export function ExercisePickerSheet({
               <option value="all" className="bg-[#121217]">
                 All Muscles
               </option>
-              {(Object.keys(MUSCLE_LABELS) as MuscleGroup[]).map((m) => (
-                <option key={m} value={m} className="bg-[#121217]">
-                  {MUSCLE_LABELS[m]}
-                </option>
+              {MUSCLE_OPTGROUPS.map((grp) => (
+                <optgroup key={grp.label} label={grp.label} className="bg-[#121217]">
+                  {grp.muscles.map((m) => (
+                    <option key={m} value={m} className="bg-[#121217]">
+                      {MUSCLE_LABELS[m]}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>

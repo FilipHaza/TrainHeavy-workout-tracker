@@ -325,24 +325,32 @@ export const workoutRepo = {
     mode: 'merge' | 'replace',
     database: TrainHeavyDB = db,
   ): Promise<void> {
+    const incomingWeights = payload.bodyWeightEntries ?? [];
+
     await database.transaction(
       'rw',
       database.exercises,
       database.templates,
       database.workouts,
+      database.bodyWeightEntries,
       database.settings,
       async () => {
         if (mode === 'replace') {
           await database.exercises.clear();
           await database.templates.clear();
           await database.workouts.clear();
+          await database.bodyWeightEntries.clear();
           await database.exercises.bulkPut(payload.exercises);
           await database.templates.bulkPut(payload.templates);
           await database.workouts.bulkPut(payload.workouts);
+          if (incomingWeights.length > 0) {
+            await database.bodyWeightEntries.bulkPut(incomingWeights);
+          }
           await database.settings.put({
             ...payload.settings,
             id: 'app',
             hasSeededDefaults: true,
+            muscleTaxonomyVersion: 2,
             updatedAt: nowIso(),
           });
         } else {
@@ -365,6 +373,9 @@ export const workoutRepo = {
           await mergeTable(payload.exercises, database.exercises);
           await mergeTable(payload.templates, database.templates);
           await mergeTable(payload.workouts, database.workouts);
+          if (incomingWeights.length > 0) {
+            await mergeTable(incomingWeights, database.bodyWeightEntries);
+          }
         }
       },
     );

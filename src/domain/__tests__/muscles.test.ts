@@ -1,9 +1,10 @@
-import { BACK_MUSCLES, FRONT_MUSCLES } from 'body-muscles';
 import { describe, expect, it } from 'vitest';
 import { SEED_EXERCISES } from '../../data/seedExercises';
+import { ALL_SPLIT_BODY_PATHS, SPLIT_BACK_PATHS, SPLIT_FRONT_PATHS } from '../bodyPaths';
 import {
   ALL_ANATOMICAL_MUSCLES,
   BODY_MUSCLE_SVG_MAP,
+  COSMETIC_SVG_IDS,
   computeExerciseMuscles,
   computeWorkoutMuscles,
   computeWorkoutsMuscles,
@@ -11,26 +12,42 @@ import {
 } from '../muscles';
 import type { Workout } from '../types';
 
-describe('granular 17-muscle taxonomy & body-muscles SVG mapping', () => {
+describe('granular 18-muscle taxonomy & custom split body-muscles SVG mapping', () => {
   const exerciseMap = new Map(SEED_EXERCISES.map((e) => [e.id, e]));
 
-  it('maps every one of the 17 anatomical muscles to valid body-muscles SVG path IDs', () => {
-    const validSvgIds = new Set([...FRONT_MUSCLES, ...BACK_MUSCLES].map((m) => m.id));
-    expect(ALL_ANATOMICAL_MUSCLES).toHaveLength(17);
+  it('maps every one of the 18 anatomical muscles and 32 cosmetic parts across all 130 split SVG subpaths with no gaps or duplicates', () => {
+    expect(SPLIT_FRONT_PATHS).toHaveLength(74);
+    expect(SPLIT_BACK_PATHS).toHaveLength(56);
+    expect(ALL_SPLIT_BODY_PATHS).toHaveLength(130);
+    expect(ALL_ANATOMICAL_MUSCLES).toHaveLength(18);
+    expect(ALL_ANATOMICAL_MUSCLES).toContain('lower_back');
+
+    const validSvgIds = new Set(ALL_SPLIT_BODY_PATHS.map((m) => m.id));
+    const assigned = new Map<string, string>();
 
     for (const muscle of ALL_ANATOMICAL_MUSCLES) {
       const ids = BODY_MUSCLE_SVG_MAP[muscle];
       expect(ids.length).toBeGreaterThan(0);
       for (const id of ids) {
         expect(validSvgIds.has(id)).toBe(true);
+        expect(assigned.has(id)).toBe(false);
+        assigned.set(id, muscle);
       }
     }
+
+    for (const id of COSMETIC_SVG_IDS) {
+      expect(validSvgIds.has(id)).toBe(true);
+      expect(assigned.has(id)).toBe(false);
+      assigned.set(id, 'cosmetic');
+    }
+
+    expect(assigned.size).toBe(130);
   });
 
-  it('expands full_body into all 17 anatomical muscles and deduplicates secondary', () => {
+  it('expands full_body into all 18 anatomical muscles and deduplicates secondary', () => {
     const res = computeExerciseMuscles({
       primaryMuscle: 'full_body',
-      secondaryMuscles: ['glutes', 'abs'],
+      secondaryMuscles: ['glutes', 'abs', 'lower_back'],
     });
     expect(res.primary).toEqual(ALL_ANATOMICAL_MUSCLES);
     expect(res.secondary).toEqual([]);
@@ -47,7 +64,7 @@ describe('granular 17-muscle taxonomy & body-muscles SVG mapping', () => {
     });
   });
 
-  it('splits back into lats/upper_back, chest into upper/lower, shoulders into 3 heads, core into abs/obliques, and supports adductors', () => {
+  it('splits chest, shoulders, back (lats/upper_back/lower_back), core, and supports adductors', () => {
     expect(exerciseMap.get('ex-incline-bench-barbell')?.primaryMuscle).toBe('upper_chest');
     expect(exerciseMap.get('ex-bench-press-barbell')?.primaryMuscle).toBe('lower_chest');
     expect(exerciseMap.get('ex-ohp-barbell')?.primaryMuscle).toBe('front_delts');
@@ -55,6 +72,9 @@ describe('granular 17-muscle taxonomy & body-muscles SVG mapping', () => {
     expect(exerciseMap.get('ex-rear-delt-fly')?.primaryMuscle).toBe('rear_delts');
     expect(exerciseMap.get('ex-pull-up')?.primaryMuscle).toBe('lats');
     expect(exerciseMap.get('ex-barbell-row')?.primaryMuscle).toBe('upper_back');
+    expect(exerciseMap.get('ex-back-extension')?.primaryMuscle).toBe('lower_back');
+    expect(exerciseMap.get('ex-good-morning')?.primaryMuscle).toBe('lower_back');
+    expect(exerciseMap.get('ex-deadlift-barbell')?.secondaryMuscles).toContain('lower_back');
     expect(exerciseMap.get('ex-plank')?.primaryMuscle).toBe('abs');
     expect(exerciseMap.get('ex-side-plank')?.primaryMuscle).toBe('obliques');
     expect(exerciseMap.get('ex-hip-adduction-machine')?.primaryMuscle).toBe('adductors');

@@ -1,5 +1,9 @@
-import { BACK_MUSCLES, FRONT_MUSCLES, type MuscleDef } from 'body-muscles';
 import { useState } from 'react';
+import {
+  SPLIT_BACK_PATHS,
+  SPLIT_FRONT_PATHS,
+  type SplitBodyPath,
+} from '../../domain/bodyPaths';
 import {
   COSMETIC_SVG_IDS,
   SVG_PATH_TO_MUSCLE,
@@ -45,7 +49,7 @@ export function MuscleBodyMap({
 
   const tagByMuscle = new Map(tags.map((t) => [t.muscle, t]));
 
-  const renderPaths = (defs: MuscleDef[]) =>
+  const renderPaths = (defs: SplitBodyPath[]) =>
     defs.map((def) => {
       const isCosmetic = COSMETIC_SVG_IDS.has(def.id);
       const muscle = SVG_PATH_TO_MUSCLE[def.id];
@@ -145,7 +149,7 @@ export function MuscleBodyMap({
             role="img"
             aria-label="Front anatomical muscle diagram"
           >
-            {renderPaths(FRONT_MUSCLES)}
+            {renderPaths(SPLIT_FRONT_PATHS)}
           </svg>
           <span className="mt-1 text-[10px] font-bold uppercase tracking-widest text-[#555568]">
             Front
@@ -159,7 +163,7 @@ export function MuscleBodyMap({
             role="img"
             aria-label="Back anatomical muscle diagram"
           >
-            {renderPaths(BACK_MUSCLES)}
+            {renderPaths(SPLIT_BACK_PATHS)}
           </svg>
           <span className="mt-1 text-[10px] font-bold uppercase tracking-widest text-[#555568]">
             Back

@@ -198,6 +198,8 @@ describe('IndexedDB seeding, templates & workout lifecycle', () => {
       deletedAt: null,
     });
     await testDb.exercises.delete('ex-hip-adduction-machine');
+    await testDb.exercises.delete('ex-good-morning');
+    await testDb.exercises.update('ex-back-extension', { primaryMuscle: 'glutes' });
 
     await ensureDatabaseSeeded(testDb);
 
@@ -207,6 +209,8 @@ describe('IndexedDB seeding, templates & workout lifecycle', () => {
       expect.arrayContaining(['upper_chest', 'front_delts', 'side_delts']),
     );
     expect(await testDb.exercises.get('ex-hip-adduction-machine')).toBeDefined();
+    expect((await testDb.exercises.get('ex-back-extension'))?.primaryMuscle).toBe('lower_back');
+    expect((await testDb.exercises.get('ex-good-morning'))?.primaryMuscle).toBe('lower_back');
 
     // Validate v1 JSON backup payload normalization
     const v1Json = JSON.stringify({

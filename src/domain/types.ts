@@ -22,6 +22,7 @@ export type MuscleGroup =
   | 'rear_delts'
   | 'lats'
   | 'upper_back'
+  | 'lower_back'
   | 'biceps'
   | 'triceps'
   | 'forearms'
@@ -175,6 +176,7 @@ export const MUSCLE_LABELS: Record<MuscleGroup, string> = {
   rear_delts: 'Rear Delts',
   lats: 'Lats',
   upper_back: 'Upper Back',
+  lower_back: 'Lower Back',
   biceps: 'Biceps',
   triceps: 'Triceps',
   forearms: 'Forearms',
@@ -191,7 +193,7 @@ export const MUSCLE_LABELS: Record<MuscleGroup, string> = {
 export const MUSCLE_OPTGROUPS: Array<{ label: string; muscles: MuscleGroup[] }> = [
   { label: 'Chest', muscles: ['upper_chest', 'lower_chest'] },
   { label: 'Shoulders', muscles: ['front_delts', 'side_delts', 'rear_delts'] },
-  { label: 'Back', muscles: ['lats', 'upper_back'] },
+  { label: 'Back', muscles: ['lats', 'upper_back', 'lower_back'] },
   { label: 'Arms', muscles: ['biceps', 'triceps', 'forearms'] },
   { label: 'Core', muscles: ['abs', 'obliques'] },
   { label: 'Legs & Hips', muscles: ['quads', 'hamstrings', 'glutes', 'adductors', 'calves'] },

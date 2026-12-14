@@ -4,7 +4,7 @@ import { SEED_TEMPLATES } from './seedTemplates';
 import { normalizeExerciseMuscles } from '../domain/muscles';
 import type { Settings } from '../domain/types';
 
-export const CURRENT_MUSCLE_TAXONOMY_VERSION = 2;
+export const CURRENT_MUSCLE_TAXONOMY_VERSION = 3;
 
 export function createDefaultSettings(): Settings {
   return {
@@ -62,7 +62,7 @@ export async function ensureDatabaseSeeded(database: TrainHeavyDB = db): Promise
         return;
       }
 
-      // Migrate existing v1 devices cleanly to v2 muscle taxonomy + new default exercises
+      // Migrate existing v1/v2 devices cleanly to v3 muscle taxonomy + new default exercises
       if ((settings.muscleTaxonomyVersion ?? 1) < CURRENT_MUSCLE_TAXONOMY_VERSION) {
         const seedMap = new Map(SEED_EXERCISES.map((ex) => [ex.id, ex]));
         const existingExercises = await database.exercises.toArray();

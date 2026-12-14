@@ -1,4 +1,5 @@
 import { db, type TrainHeavyDB } from '../db';
+import { CURRENT_MUSCLE_TAXONOMY_VERSION } from '../seed';
 import { countWorkoutsSinceBackup } from '../../domain/backup';
 import { evaluateWorkoutPRs, recomputeAllWorkoutPRs } from '../../domain/prEngine';
 import type { ExerciseHistorySession } from '../../domain/metrics';
@@ -350,7 +351,7 @@ export const workoutRepo = {
             ...payload.settings,
             id: 'app',
             hasSeededDefaults: true,
-            muscleTaxonomyVersion: 2,
+            muscleTaxonomyVersion: CURRENT_MUSCLE_TAXONOMY_VERSION,
             updatedAt: nowIso(),
           });
         } else {

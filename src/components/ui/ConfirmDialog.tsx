@@ -7,6 +7,8 @@ interface ConfirmDialogProps {
   confirmLabel?: string;
   cancelLabel?: string;
   variant?: 'danger' | 'primary';
+  extraActionLabel?: string;
+  onExtraAction?: () => void;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -18,6 +20,8 @@ export function ConfirmDialog({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   variant = 'danger',
+  extraActionLabel,
+  onExtraAction,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -36,14 +40,28 @@ export function ConfirmDialog({
       >
         <h3 className="text-base font-bold text-[#F4F4F7]">{title}</h3>
         <p className="mt-2 text-sm leading-relaxed text-[#8E8EA0]">{description}</p>
-        <div className="mt-5 flex items-center justify-end gap-2.5">
-          <Button variant="secondary" size="sm" onClick={onCancel}>
-            {cancelLabel}
-          </Button>
-          <Button variant={variant === 'danger' ? 'danger' : 'primary'} size="sm" onClick={onConfirm}>
-            {confirmLabel}
-          </Button>
-        </div>
+        {extraActionLabel && onExtraAction ? (
+          <div className="mt-5 flex flex-col gap-2">
+            <Button variant="primary" size="sm" className="w-full" onClick={onConfirm}>
+              {confirmLabel}
+            </Button>
+            <Button variant="danger" size="sm" className="w-full" onClick={onExtraAction}>
+              {extraActionLabel}
+            </Button>
+            <Button variant="secondary" size="sm" className="w-full" onClick={onCancel}>
+              {cancelLabel}
+            </Button>
+          </div>
+        ) : (
+          <div className="mt-5 flex items-center justify-end gap-2.5">
+            <Button variant="secondary" size="sm" onClick={onCancel}>
+              {cancelLabel}
+            </Button>
+            <Button variant={variant === 'danger' ? 'danger' : 'primary'} size="sm" onClick={onConfirm}>
+              {confirmLabel}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

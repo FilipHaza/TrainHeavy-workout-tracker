@@ -1,0 +1,62 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Replace with your own email address to lock this Firestore project strictly to your single account.
+    // To allow any authenticated user (each isolated to their own users/{uid} path), remove the email check.
+    function isAllowedOwner(userId) {
+      return request.auth != null
+        && request.auth.uid == userId
+        && request.auth.token.email == 'YOUR_EMAIL@example.com';
+    }
+
+    function isValidSyncDoc() {
+      return request.resource.data.keys().hasOnly(['schemaVersion', 'data', 'updatedAt', 'syncedAt'])
+        && request.resource.data.schemaVersion is int
+        && request.resource.data.schemaVersion >= 1
+        && request.resource.data.schemaVersion <= 10
+        && request.resource.data.data is map
+        && request.resource.data.updatedAt is string
+        && request.resource.data.updatedAt.size() <= 64
+        && request.resource.data.syncedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /exercises/{docId} {
+        allow read: if isAllowedOwner(userId);
+        allow create, update: if isAllowedOwner(userId) && isValidSyncDoc();
+        allow delete: if false;
+      }
+
+      match /templates/{docId} {
+        allow read: if isAllowedOwner(userId);
+        allow create, update: if isAllowedOwner(userId) && isValidSyncDoc();
+        allow delete: if false;
+      }
+
+      match /workouts/{docId} {
+        allow read: if isAllowedOwner(userId);
+        allow create, update: if isAllowedOwner(userId) && isValidSyncDoc();
+        allow delete: if false;
+      }
+
+      match /bodyWeightEntries/{docId} {
+        allow read: if isAllowedOwner(userId);
+        allow create, update: if isAllowedOwner(userId) && isValidSyncDoc();
+        allow delete: if false;
+      }
+
+      match /meta/settings {
+        allow read: if isAllowedOwner(userId);
+        allow create, update: if isAllowedOwner(userId) && isValidSyncDoc();
+        allow delete: if false;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

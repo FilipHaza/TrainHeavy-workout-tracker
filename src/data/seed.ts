@@ -28,6 +28,10 @@ export function createDefaultSettings(): Settings {
 
 let seedPromise: Promise<void> | null = null;
 
+export function resetSeedCache(): void {
+  seedPromise = null;
+}
+
 export async function ensureDatabaseSeeded(database: TrainHeavyDB = db): Promise<void> {
   if (database === db && seedPromise) {
     return seedPromise;

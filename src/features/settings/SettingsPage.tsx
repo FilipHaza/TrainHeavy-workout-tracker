@@ -18,6 +18,7 @@ import { buildBackupPayload, countWorkoutsSinceBackup, workoutsToCsv } from '../
 import { getPersistentStorageStatus, isWakeLockSupported } from '../../lib/pwa';
 import { useAppUiStore } from '../../stores/useAppUiStore';
 import { useRestTimerStore } from '../../stores/useRestTimerStore';
+import { CloudSyncCard } from './CloudSyncCard';
 import { ImportModal } from './ImportModal';
 
 function downloadBlob(blob: Blob, filename: string): void {
@@ -118,8 +119,11 @@ export function SettingsPage() {
     <div className="space-y-6">
       <header>
         <h1 className="text-xl font-extrabold tracking-tight text-[#F4F4F7]">Settings</h1>
-        <p className="text-xs text-[#8E8EA0]">Training preferences, backups &amp; Arrow migration</p>
+        <p className="text-xs text-[#8E8EA0]">Cloud sync, training preferences &amp; backups</p>
       </header>
+
+      {/* Automatic Cloud Sync (Firebase) */}
+      <CloudSyncCard />
 
       {/* Training Preferences */}
       <section className="rounded-2xl border border-white/[0.08] bg-[#121217] p-4 space-y-4">

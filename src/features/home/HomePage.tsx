@@ -1,5 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, ChevronRight, Clock, Flame, User } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Cloud,
+  CloudOff,
+  Flame,
+  RefreshCw,
+  User,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
@@ -14,6 +23,7 @@ import { computeWorkoutsMuscles } from '../../domain/muscles';
 import { formatDecimal, formatDuration } from '../../domain/numbers';
 import type { BodyWeightEntry, Workout } from '../../domain/types';
 import { useAppUiStore } from '../../stores/useAppUiStore';
+import { useSyncStore } from '../../stores/useSyncStore';
 import { BodyweightSection } from './BodyweightSection';
 import { LogWeightSheet } from './LogWeightSheet';
 import { ProfileSheet } from './ProfileSheet';
@@ -21,6 +31,10 @@ import { ProfileSheet } from './ProfileSheet';
 export function HomePage() {
   const navigate = useNavigate();
   const setWorkoutMinimized = useAppUiStore((s) => s.setWorkoutMinimized);
+  const pushToast = useAppUiStore((s) => s.pushToast);
+  const syncUser = useSyncStore((s) => s.user);
+  const syncStatus = useSyncStore((s) => s.status);
+  const triggerSync = useSyncStore((s) => s.triggerSync);
 
   const [weekOffset, setWeekOffset] = useState(0);
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
@@ -84,6 +98,15 @@ export function HomePage() {
     }
   };
 
+  const handleQuickSync = async () => {
+    try {
+      const ok = await triggerSync();
+      pushToast(ok ? 'Cloud synced!' : 'Offline — will sync when online.', ok ? 'success' : 'warning');
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Sync failed.', 'danger');
+    }
+  };
+
   const greetingTitle = settings?.profileName?.trim()
     ? `Hi, ${settings.profileName.trim()}`
     : 'TrainHeavy';
@@ -100,6 +123,32 @@ export function HomePage() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          {syncUser && (
+            <button
+              type="button"
+              onClick={() => void handleQuickSync()}
+              disabled={syncStatus === 'syncing'}
+              aria-label="Sync with cloud"
+              title="Sync with cloud"
+              className={`flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] bg-[#121217] cursor-pointer ${
+                syncStatus === 'synced'
+                  ? 'text-[#10B981]'
+                  : syncStatus === 'offline'
+                    ? 'text-[#F59E0B]'
+                    : syncStatus === 'error'
+                      ? 'text-[#EF4444]'
+                      : 'text-[#60A5FA]'
+              }`}
+            >
+              {syncStatus === 'syncing' ? (
+                <RefreshCw className="h-4 w-4 animate-spin" />
+              ) : syncStatus === 'offline' ? (
+                <CloudOff className="h-4 w-4" />
+              ) : (
+                <Cloud className="h-4 w-4" />
+              )}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setProfileOpen(true)}

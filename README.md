@@ -52,6 +52,17 @@ npm run build
 npm run preview
 ```
 
+## Optional Cloud Sync (Bring Your Own Firebase)
+
+TrainHeavy works 100% locally out of the box. If you want automatic multi-device sync (iPhone PWA ↔ desktop) backed by your **own** free Firebase Spark project:
+
+1. Create a free Firebase project at [console.firebase.google.com](https://console.firebase.google.com).
+2. Enable **Authentication → Sign-in method → Email/Password**, then create your personal user in **Authentication → Users → Add user**.
+3. Create a **Cloud Firestore** database (e.g. `eur3` Europe) in production mode and paste [`firestore.rules`](firestore.rules) into the **Rules** tab (replace `YOUR_EMAIL@example.com` with your email).
+4. In **Project Settings → General → Your apps**, register a Web App and copy `apiKey`, `authDomain`, `projectId`, and `appId`:
+   - **Self-hosted fork**: add them as GitHub Actions Repository Variables (`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID`) or in a local `.env` (see [`.env.example`](.env.example)).
+   - **Without forking**: open **Settings → Cloud Sync → Use Custom Firebase Project (BYO)** and enter those 4 values directly in your browser.
+
 ## Deployment
 
 Pushes to `main` automatically run typecheck, Vitest unit tests, production build, and deploy to **GitHub Pages** via [.github/workflows/deploy-pages.yml](.github/workflows/deploy-pages.yml).

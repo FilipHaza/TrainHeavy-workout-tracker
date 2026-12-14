@@ -1,6 +1,6 @@
 import type { Exercise } from '../domain/types';
 
-const SEED_EPOCH = '2026-01-01T00:00:00.000Z';
+export const SEED_EPOCH = '2026-01-01T00:00:00.000Z';
 
 type SeedInput = Omit<Exercise, 'createdAt' | 'updatedAt' | 'deletedAt' | 'isCustom' | 'isArchived'>;
 

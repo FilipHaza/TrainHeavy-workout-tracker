@@ -10,6 +10,7 @@ import { ActiveWorkoutView } from '../../features/train/ActiveWorkoutView';
 import { acquireWakeLock, requestPersistentStorage } from '../../lib/pwa';
 import { useAppUiStore } from '../../stores/useAppUiStore';
 import { useRestTimerStore } from '../../stores/useRestTimerStore';
+import { useSyncStore } from '../../stores/useSyncStore';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { ToastContainer } from '../ui/ToastContainer';
 import { ActiveWorkoutBar } from './ActiveWorkoutBar';
@@ -41,12 +42,42 @@ export function AppShell() {
         keepAwake: s.wakeLockDuringRest,
         soundEnabled: s.timerSoundEnabled,
       });
-      if (mounted) setSeeded(true);
+      if (mounted) {
+        setSeeded(true);
+        void useSyncStore.getState().init();
+      }
     })();
     return () => {
       mounted = false;
     };
   }, [syncTimerPrefs]);
+
+  // Automatically trigger cloud sync when coming online or returning to foreground
+  useEffect(() => {
+    if (!seeded) return;
+
+    const handleSyncWake = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        void useSyncStore.getState().triggerSync({ silent: true });
+      }
+    };
+
+    const handleOffline = () => {
+      const store = useSyncStore.getState();
+      if (store.user) {
+        useSyncStore.setState({ status: 'offline' });
+      }
+    };
+
+    window.addEventListener('online', handleSyncWake);
+    window.addEventListener('offline', handleOffline);
+    document.addEventListener('visibilitychange', handleSyncWake);
+    return () => {
+      window.removeEventListener('online', handleSyncWake);
+      window.removeEventListener('offline', handleOffline);
+      document.removeEventListener('visibilitychange', handleSyncWake);
+    };
+  }, [seeded]);
 
   // Global rest timer ticker + visibilitychange wake-lock re-acquisition
   useEffect(() => {

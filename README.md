@@ -6,6 +6,12 @@ Offline-first, mobile-first **PWA workout tracker** for gym strength training an
 
 > **Why I built this:** TrainHeavy started as a personal project because I didn't want to pay recurring subscriptions for overpriced workout tracking apps. I'm sharing it publicly on GitHub so anyone can use it for free — 100% locally in their browser, or paired with their own free Firebase database for automatic multi-device sync.
 
+## Screenshots
+
+| Home & Weekly Muscle Map | Live Workout Logging | Exercise Anatomy & Progress |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/home.png" alt="Home Weekly Dashboard" width="240" /> | <img src="docs/screenshots/workout.png" alt="Active Workout Logging" width="240" /> | <img src="docs/screenshots/exercise.png" alt="Exercise Muscle Map" width="240" /> |
+
 ## Key Features
 
 - **100% Offline-First & Private PWA**:

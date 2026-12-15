@@ -273,9 +273,11 @@ function sanitizeWorkout(raw: unknown): Workout | null {
   };
 }
 
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 function sanitizeBodyWeightEntry(raw: unknown): BodyWeightEntry | null {
   if (!isRecord(raw) || !hasValidSyncMetadata(raw)) return null;
-  if (typeof raw.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw.date)) return null;
+  if (typeof raw.date !== 'string' || !ISO_DATE_RE.test(raw.date)) return null;
   if (typeof raw.weightKg !== 'number' || !Number.isFinite(raw.weightKg) || raw.weightKg <= 0) {
     return null;
   }
@@ -403,33 +405,40 @@ export function validateBackupPayload(rawText: string): BackupValidationResult {
     }
 
     const normalizedExercises: Exercise[] = [];
+    let activeExercises = 0;
     for (let i = 0; i < parsed.exercises.length; i++) {
       const clean = sanitizeExercise(parsed.exercises[i]);
       if (!clean) {
         return { valid: false, error: `Invalid exercise record at index ${i}.` };
       }
+      if (clean.deletedAt === null) activeExercises += 1;
       normalizedExercises.push(clean);
     }
 
     const templates: Template[] = [];
+    let activeTemplates = 0;
     for (let i = 0; i < parsed.templates.length; i++) {
       const clean = sanitizeTemplate(parsed.templates[i]);
       if (!clean) {
         return { valid: false, error: `Invalid template record at index ${i}.` };
       }
+      if (clean.deletedAt === null) activeTemplates += 1;
       templates.push(clean);
     }
 
     const workouts: Workout[] = [];
+    let completedWorkouts = 0;
     for (let i = 0; i < parsed.workouts.length; i++) {
       const clean = sanitizeWorkout(parsed.workouts[i]);
       if (!clean) {
         return { valid: false, error: `Invalid workout record at index ${i}.` };
       }
+      if (clean.deletedAt === null && clean.status === 'completed') completedWorkouts += 1;
       workouts.push(clean);
     }
 
     const bodyWeightEntries: BodyWeightEntry[] = [];
+    let activeWeights = 0;
     if (parsed.bodyWeightEntries !== undefined) {
       if (!Array.isArray(parsed.bodyWeightEntries)) {
         return { valid: false, error: 'Invalid bodyWeightEntries array in backup.' };
@@ -439,6 +448,7 @@ export function validateBackupPayload(rawText: string): BackupValidationResult {
         if (!clean) {
           return { valid: false, error: `Invalid bodyweight entry at index ${i}.` };
         }
+        if (clean.deletedAt === null) activeWeights += 1;
         bodyWeightEntries.push(clean);
       }
     }
@@ -446,13 +456,6 @@ export function validateBackupPayload(rawText: string): BackupValidationResult {
     const sanitizedSettings = sanitizeBackupSettings(parsed.settings);
     const exportedAt =
       typeof parsed.exportedAt === 'string' ? parsed.exportedAt : new Date().toISOString();
-
-    const activeExercises = normalizedExercises.filter((e) => e.deletedAt === null).length;
-    const activeTemplates = templates.filter((t) => t.deletedAt === null).length;
-    const completedWorkouts = workouts.filter(
-      (w) => w.deletedAt === null && w.status === 'completed',
-    ).length;
-    const activeWeights = bodyWeightEntries.filter((b) => b.deletedAt === null).length;
 
     return {
       valid: true,
@@ -484,6 +487,8 @@ export function validateBackupPayload(rawText: string): BackupValidationResult {
 
 const FORMULA_TRIGGER_RE = /^[=+\-@\t\r]/;
 const PLAIN_NUMBER_RE = /^-?\d+(\.\d+)?$/;
+const CSV_NEEDS_QUOTES_RE = /[",\n\r]/;
+const CSV_QUOTE_RE = /"/g;
 
 export function escapeCsvCell(value: string | number | null | undefined): string {
   if (value === null || value === undefined) return '';
@@ -492,8 +497,8 @@ export function escapeCsvCell(value: string | number | null | undefined): string
   if (typeof value === 'string' && FORMULA_TRIGGER_RE.test(str) && !PLAIN_NUMBER_RE.test(str)) {
     str = `'${str}`;
   }
-  if (/[",\n\r]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
+  if (CSV_NEEDS_QUOTES_RE.test(str)) {
+    return `"${str.replace(CSV_QUOTE_RE, '""')}"`;
   }
   return str;
 }
@@ -523,7 +528,7 @@ export function workoutsToCsv(workouts: Workout[]): string {
 
   const completed = workouts
     .filter((w) => w.status === 'completed' && w.deletedAt === null)
-    .sort((a, b) => new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime());
+    .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
 
   for (const w of completed) {
     const dateStr = w.startedAt.slice(0, 10);
@@ -565,19 +570,21 @@ export function countWorkoutsSinceBackup(
   workouts: Workout[],
   lastBackupAt: string | null,
 ): number {
-  const activeCompleted = workouts.filter(
-    (w) => w.status === 'completed' && w.deletedAt === null,
-  );
-  if (!lastBackupAt) {
-    return activeCompleted.length;
+  const backupMs = lastBackupAt ? Date.parse(lastBackupAt) : NaN;
+  const hasValidBackup = Number.isFinite(backupMs);
+  let count = 0;
+
+  for (const w of workouts) {
+    if (w.status !== 'completed' || w.deletedAt !== null) continue;
+    if (!hasValidBackup) {
+      count += 1;
+      continue;
+    }
+    const completedMs = Date.parse(w.completedAt ?? w.startedAt);
+    const createdMs = Date.parse(w.createdAt);
+    if (Math.max(completedMs, createdMs) > backupMs) {
+      count += 1;
+    }
   }
-  const backupMs = new Date(lastBackupAt).getTime();
-  if (!Number.isFinite(backupMs)) {
-    return activeCompleted.length;
-  }
-  return activeCompleted.filter((w) => {
-    const completedMs = new Date(w.completedAt ?? w.startedAt).getTime();
-    const createdMs = new Date(w.createdAt).getTime();
-    return Math.max(completedMs, createdMs) > backupMs;
-  }).length;
+  return count;
 }

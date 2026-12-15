@@ -1,12 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { db } from '../../data/db';
 import { settingsRepo } from '../../data/repositories/settingsRepo';
 import { workoutRepo } from '../../data/repositories/workoutRepo';
 import { ensureDatabaseSeeded } from '../../data/seed';
 import { countWorkoutsSinceBackup } from '../../domain/backup';
-import { ActiveWorkoutView } from '../../features/train/ActiveWorkoutView';
+const ActiveWorkoutView = lazy(() =>
+  import('../../features/train/ActiveWorkoutView').then((m) => ({ default: m.ActiveWorkoutView })),
+);
 import { acquireWakeLock, requestPersistentStorage } from '../../lib/pwa';
 import { useAppUiStore } from '../../stores/useAppUiStore';
 import { useRestTimerStore } from '../../stores/useRestTimerStore';
@@ -36,7 +38,7 @@ export function AppShell() {
     let mounted = true;
     void (async () => {
       await ensureDatabaseSeeded();
-      await requestPersistentStorage();
+      void requestPersistentStorage();
       const s = await settingsRepo.get();
       syncTimerPrefs({
         keepAwake: s.wakeLockDuringRest,
@@ -125,7 +127,7 @@ export function AppShell() {
   if (!seeded || !settings) {
     return (
       <div className="flex min-h-[100dvh] items-center justify-center bg-[#09090B] text-xs font-semibold text-[#8E8EA0]">
-        Loading TrainHeavy...
+        Loading TrainHeavy…
       </div>
     );
   }
@@ -140,6 +142,12 @@ export function AppShell() {
 
   return (
     <div className="min-h-[100dvh] bg-[#09090B] text-[#F4F4F7]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[80] focus:rounded-xl focus:bg-[#3B82F6] focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-white"
+      >
+        Skip to main content
+      </a>
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-x-0 top-0 z-30 h-[env(safe-area-inset-top,0px)] bg-[#09090B]/95 backdrop-blur-md"
@@ -147,6 +155,7 @@ export function AppShell() {
       <ToastContainer />
 
       <main
+        id="main-content"
         className={`mx-auto max-w-lg px-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] ${
           activeWorkout && isWorkoutMinimized
             ? 'pb-[calc(9.5rem+env(safe-area-inset-bottom,0px))]'
@@ -157,7 +166,7 @@ export function AppShell() {
           <Suspense
             fallback={
               <div className="flex min-h-[40dvh] items-center justify-center text-xs font-semibold text-[#8E8EA0]">
-                Loading...
+                Loading…
               </div>
             }
           >
@@ -170,7 +179,15 @@ export function AppShell() {
       <BottomNav backupDue={backupDue} />
 
       {showFullActiveOverlay && activeWorkout && (
-        <ActiveWorkoutView workout={activeWorkout} settings={settings} />
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#09090B] text-xs font-semibold text-[#8E8EA0]">
+              Loading workout…
+            </div>
+          }
+        >
+          <ActiveWorkoutView workout={activeWorkout} settings={settings} />
+        </Suspense>
       )}
     </div>
   );

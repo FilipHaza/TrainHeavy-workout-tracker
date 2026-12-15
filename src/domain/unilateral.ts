@@ -115,6 +115,22 @@ export function createUnilateralPair(defaults?: {
   ];
 }
 
+function buildUnilateralSideSet(base: WorkoutSet, side: 'R' | 'L', pairId: string): WorkoutSet {
+  return {
+    id: generateId(),
+    setType: base.setType,
+    side,
+    pairId,
+    weightKg: base.weightKg,
+    reps: base.reps,
+    durationSec: base.durationSec,
+    rpe: null,
+    completed: false,
+    completedAt: null,
+    prFlags: [],
+  };
+}
+
 export function convertSetsToUnilateral(sets: WorkoutSet[]): WorkoutSet[] {
   if (sets.length === 0) {
     return createUnilateralPair();
@@ -130,40 +146,8 @@ export function convertSetsToUnilateral(sets: WorkoutSet[]): WorkoutSet[] {
       const existingL = g.sets.find((s) => s.side === 'L');
       const base = existingR ?? existingL ?? g.sets[0];
 
-      out.push(
-        existingR
-          ? { ...existingR, side: 'R', pairId }
-          : {
-              id: generateId(),
-              setType: base.setType,
-              side: 'R',
-              pairId,
-              weightKg: base.weightKg,
-              reps: base.reps,
-              durationSec: base.durationSec,
-              rpe: null,
-              completed: false,
-              completedAt: null,
-              prFlags: [],
-            },
-      );
-      out.push(
-        existingL
-          ? { ...existingL, side: 'L', pairId }
-          : {
-              id: generateId(),
-              setType: base.setType,
-              side: 'L',
-              pairId,
-              weightKg: base.weightKg,
-              reps: base.reps,
-              durationSec: base.durationSec,
-              rpe: null,
-              completed: false,
-              completedAt: null,
-              prFlags: [],
-            },
-      );
+      out.push(existingR ? { ...existingR, side: 'R', pairId } : buildUnilateralSideSet(base, 'R', pairId));
+      out.push(existingL ? { ...existingL, side: 'L', pairId } : buildUnilateralSideSet(base, 'L', pairId));
     }
     return out;
   }
@@ -206,6 +190,14 @@ export function convertSetsToBilateral(sets: WorkoutSet[]): WorkoutSet[] {
 }
 
 export function isPairCompleted(sets: WorkoutSet[], index: number): boolean {
+  const target = sets[index];
+  if (!target) return false;
+  if (target.pairId) {
+    for (const s of sets) {
+      if (s.pairId === target.pairId && !s.completed) return false;
+    }
+    return true;
+  }
   const groups = groupUnilateralSets(sets);
   const group = groups.find((g) => g.indices.includes(index));
   if (!group) return false;

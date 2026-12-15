@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { BottomSheet } from '../../components/ui/BottomSheet';
 import { Button } from '../../components/ui/Button';
 import type { WorkoutExercise } from '../../domain/types';
@@ -19,15 +19,19 @@ export function ReorderExercisesSheet({
   onReorder,
 }: ReorderExercisesSheetProps) {
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  // Local order while dragging; committed once on pointer up (no DB write per swap).
+  const [draft, setDraft] = useState<WorkoutExercise[] | null>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-  const supersetMeta = computeSupersetMeta(exercises);
+  const list = draft ?? exercises;
+  const supersetMeta = useMemo(() => computeSupersetMeta(list), [list]);
 
-  const moveByIndex = (fromIdx: number, toIdx: number) => {
-    if (toIdx < 0 || toIdx >= exercises.length || fromIdx === toIdx) return;
-    const next = [...exercises];
+  const moveByIndex = (fromIdx: number, toIdx: number, commit: boolean) => {
+    if (toIdx < 0 || toIdx >= list.length || fromIdx === toIdx) return;
+    const next = [...list];
     const [moved] = next.splice(fromIdx, 1);
     next.splice(toIdx, 0, moved);
-    onReorder(next);
+    if (commit) onReorder(next);
+    else setDraft(next);
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>, id: string) => {
@@ -38,28 +42,30 @@ export function ReorderExercisesSheet({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (!draggingId) return;
-    const currentIdx = exercises.findIndex((ex) => ex.id === draggingId);
+    const currentIdx = list.findIndex((ex) => ex.id === draggingId);
     if (currentIdx === -1) return;
 
     const pointerY = e.clientY;
-    for (let idx = 0; idx < exercises.length; idx += 1) {
+    for (let idx = 0; idx < list.length; idx += 1) {
       if (idx === currentIdx) continue;
-      const el = rowRefs.current.get(exercises[idx].id);
+      const el = rowRefs.current.get(list[idx].id);
       if (!el) continue;
       const rect = el.getBoundingClientRect();
       const midY = rect.top + rect.height / 2;
       if (idx < currentIdx && pointerY < midY) {
-        moveByIndex(currentIdx, idx);
+        moveByIndex(currentIdx, idx, false);
         break;
       }
       if (idx > currentIdx && pointerY > midY) {
-        moveByIndex(currentIdx, idx);
+        moveByIndex(currentIdx, idx, false);
         break;
       }
     }
   };
 
   const handlePointerUpOrCancel = () => {
+    if (draft) onReorder(draft);
+    setDraft(null);
     setDraggingId(null);
   };
 
@@ -71,8 +77,8 @@ export function ReorderExercisesSheet({
       subtitle="Drag handle or tap arrows"
       maxHeightClass="max-h-[85dvh]"
     >
-      <div className="space-y-2">
-        {exercises.map((ex, idx) => {
+      <div className={`space-y-2 ${draggingId !== null ? 'select-none' : ''}`}>
+        {list.map((ex, idx) => {
           const ss = supersetMeta.get(idx);
           const completedSets = ex.sets.filter((s) => s.completed).length;
           const isDragging = draggingId === ex.id;
@@ -100,7 +106,7 @@ export function ReorderExercisesSheet({
                   aria-label={`Drag ${ex.exerciseNameSnapshot}`}
                   className="flex h-9 w-8 shrink-0 touch-none items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-white/[0.06] hover:text-[#F4F4F7] cursor-grab active:cursor-grabbing"
                 >
-                  <GripVertical className="h-4 w-4" />
+                  <GripVertical className="h-4 w-4" aria-hidden="true" />
                 </button>
 
                 <div className="min-w-0">
@@ -126,20 +132,20 @@ export function ReorderExercisesSheet({
                 <button
                   type="button"
                   disabled={idx === 0}
-                  onClick={() => moveByIndex(idx, idx - 1)}
+                  onClick={() => moveByIndex(idx, idx - 1, true)}
                   aria-label={`Move ${ex.exerciseNameSnapshot} up`}
                   className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/[0.08] bg-[#121217] text-[#F4F4F7] hover:bg-white/[0.08] disabled:opacity-30 cursor-pointer"
                 >
-                  <ArrowUp className="h-4 w-4" />
+                  <ArrowUp className="h-4 w-4" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
-                  disabled={idx === exercises.length - 1}
-                  onClick={() => moveByIndex(idx, idx + 1)}
+                  disabled={idx === list.length - 1}
+                  onClick={() => moveByIndex(idx, idx + 1, true)}
                   aria-label={`Move ${ex.exerciseNameSnapshot} down`}
                   className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/[0.08] bg-[#121217] text-[#F4F4F7] hover:bg-white/[0.08] disabled:opacity-30 cursor-pointer"
                 >
-                  <ArrowDown className="h-4 w-4" />
+                  <ArrowDown className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
             </div>

@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowDown, ArrowUp, Link2, Plus, Trash2, Unlink } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { BottomSheet } from '../../components/ui/BottomSheet';
 import { Button } from '../../components/ui/Button';
 import { MuscleBodyMap } from '../../components/ui/MuscleBodyMap';
@@ -17,6 +17,7 @@ interface TemplateEditorSheetProps {
   open: boolean;
   onClose: () => void;
   editingTemplate?: Template | null;
+  exercisesMap?: Map<string, Exercise>;
 }
 
 const SET_TYPE_CYCLE: SetType[] = ['working', 'warmup', 'dropset'];
@@ -47,39 +48,40 @@ function setTypeBadgeColor(t: SetType): string {
   }
 }
 
-export function TemplateEditorSheet({ open, onClose, editingTemplate }: TemplateEditorSheetProps) {
+export function TemplateEditorSheet({
+  open,
+  onClose,
+  editingTemplate,
+  exercisesMap: exercisesMapProp,
+}: TemplateEditorSheetProps) {
   const pushToast = useAppUiStore((s) => s.pushToast);
 
-  const [name, setName] = useState('');
-  const [notes, setNotes] = useState('');
-  const [exercises, setExercises] = useState<TemplateExercise[]>([]);
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  const exerciseLib = useLiveQuery(async () => {
-    const all = await db.exercises.toArray();
-    return new Map(all.map((e) => [e.id, e]));
-  }, []);
-
-  useEffect(() => {
-    if (!open) return;
-    if (editingTemplate) {
-      setName(editingTemplate.name);
-      setNotes(editingTemplate.notes);
-      setExercises(
-        editingTemplate.exercises.map((ex) => ({
+  const [name, setName] = useState(editingTemplate?.name ?? '');
+  const [notes, setNotes] = useState(editingTemplate?.notes ?? '');
+  const [exercises, setExercises] = useState<TemplateExercise[]>(() =>
+    editingTemplate
+      ? editingTemplate.exercises.map((ex) => ({
           ...ex,
           sets: ex.sets.map((s) => ({ ...s })),
-        })),
-      );
-    } else {
-      setName('');
-      setNotes('');
-      setExercises([]);
-    }
-  }, [open, editingTemplate]);
+        }))
+      : [],
+  );
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [exercisesError, setExercisesError] = useState<string | null>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const nameInputId = useId();
+  const notesInputId = useId();
 
-  const supersetMeta = computeSupersetMeta(exercises);
+  const liveExerciseLib = useLiveQuery(async () => {
+    if (exercisesMapProp) return undefined;
+    const all = await db.exercises.toArray();
+    return new Map(all.map((e) => [e.id, e]));
+  }, [exercisesMapProp]);
+  const exerciseLib = exercisesMapProp ?? liveExerciseLib;
+
+  const supersetMeta = useMemo(() => computeSupersetMeta(exercises), [exercises]);
 
   const templateMuscles = useMemo(() => {
     if (!exerciseLib || exercises.length === 0) return null;
@@ -184,11 +186,12 @@ export function TemplateEditorSheet({ open, onClose, editingTemplate }: Template
   const handleSave = async () => {
     const trimmed = name.trim();
     if (!trimmed) {
-      pushToast('Enter a template name.', 'warning');
+      setNameError('Enter a template name.');
+      nameInputRef.current?.focus();
       return;
     }
     if (exercises.length === 0) {
-      pushToast('Add at least one exercise to the template.', 'warning');
+      setExercisesError('Add at least one exercise to the template.');
       return;
     }
 
@@ -200,14 +203,14 @@ export function TemplateEditorSheet({ open, onClose, editingTemplate }: Template
           notes: notes.trim(),
           exercises,
         });
-        pushToast(`Updated "${trimmed}"`, 'success');
+        pushToast(`Updated “${trimmed}”`, 'success');
       } else {
         await templateRepo.create({
           name: trimmed,
           notes: notes.trim(),
           exercises,
         });
-        pushToast(`Created template "${trimmed}"`, 'success');
+        pushToast(`Created template “${trimmed}”`, 'success');
       }
       onClose();
     } finally {
@@ -226,28 +229,50 @@ export function TemplateEditorSheet({ open, onClose, editingTemplate }: Template
       >
         <div className="space-y-4">
           <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]">
+            <label
+              htmlFor={nameInputId}
+              className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]"
+            >
               Template Name
             </label>
             <input
+              ref={nameInputRef}
+              id={nameInputId}
+              name="templateName"
+              autoComplete="off"
               type="text"
               value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Push Day A"
-              className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] px-3.5 text-sm font-semibold text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus:outline-none"
+              onChange={(e) => {
+                setName(e.target.value);
+                if (nameError) setNameError(null);
+              }}
+              placeholder="e.g. Push Day A…"
+              aria-invalid={Boolean(nameError)}
+              className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] px-3.5 text-sm font-semibold text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
             />
+            {nameError && (
+              <p role="alert" className="mt-1 text-xs font-medium text-[#F87171]">
+                {nameError}
+              </p>
+            )}
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]">
+            <label
+              htmlFor={notesInputId}
+              className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]"
+            >
               Notes (optional)
             </label>
             <input
+              id={notesInputId}
+              name="templateNotes"
+              autoComplete="off"
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Focus, tempo, or warm-up cues..."
-              className="h-10 w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] px-3.5 text-xs text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus:outline-none"
+              placeholder="Focus, tempo, or warm-up cues…"
+              className="h-10 w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] px-3.5 text-xs text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
             />
           </div>
 
@@ -261,10 +286,16 @@ export function TemplateEditorSheet({ open, onClose, editingTemplate }: Template
                 onClick={() => setPickerOpen(true)}
                 className="inline-flex items-center gap-1 text-xs font-semibold text-[#60A5FA] hover:text-[#93C5FD] cursor-pointer"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 Add Exercise
               </button>
             </div>
+
+            {exercisesError && exercises.length === 0 && (
+              <p role="alert" className="text-xs font-medium text-[#F87171]">
+                {exercisesError}
+              </p>
+            )}
 
             {exercises.length === 0 ? (
               <button
@@ -272,7 +303,7 @@ export function TemplateEditorSheet({ open, onClose, editingTemplate }: Template
                 onClick={() => setPickerOpen(true)}
                 className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-white/[0.14] bg-[#1B1B24]/40 py-8 text-xs font-semibold text-[#8E8EA0] hover:border-[#3B82F6]/50 hover:text-[#F4F4F7] cursor-pointer"
               >
-                <Plus className="h-4 w-4 text-[#3B82F6]" />
+                <Plus className="h-4 w-4 text-[#3B82F6]" aria-hidden="true" />
                 Tap to add exercises
               </button>
             ) : (
@@ -316,6 +347,7 @@ export function TemplateEditorSheet({ open, onClose, editingTemplate }: Template
                               ? 'Unilateral (R & L pairs per set)'
                               : 'Bilateral (single set)'
                           }
+                          aria-pressed={Boolean(tEx.isUnilateral)}
                           aria-label={`Toggle unilateral mode for ${meta?.name ?? 'exercise'}`}
                           className={`h-7 rounded-lg border px-2 text-[11px] font-bold cursor-pointer transition-colors ${
                             tEx.isUnilateral
@@ -332,7 +364,7 @@ export function TemplateEditorSheet({ open, onClose, editingTemplate }: Template
                           aria-label="Move up"
                           className="flex h-7 w-7 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-white/[0.08] disabled:opacity-30 cursor-pointer"
                         >
-                          <ArrowUp className="h-3.5 w-3.5" />
+                          <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                         <button
                           type="button"
@@ -341,12 +373,13 @@ export function TemplateEditorSheet({ open, onClose, editingTemplate }: Template
                           aria-label="Move down"
                           className="flex h-7 w-7 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-white/[0.08] disabled:opacity-30 cursor-pointer"
                         >
-                          <ArrowDown className="h-3.5 w-3.5" />
+                          <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                         {exIdx < exercises.length - 1 && (
                           <button
                             type="button"
                             onClick={() => toggleSupersetWithNext(exIdx)}
+                            aria-label={linkedNext ? 'Unlink superset' : 'Superset with next exercise'}
                             title={linkedNext ? 'Unlink superset' : 'Superset with next exercise'}
                             className={`flex h-7 w-7 items-center justify-center rounded-lg cursor-pointer ${
                               linkedNext
@@ -354,7 +387,11 @@ export function TemplateEditorSheet({ open, onClose, editingTemplate }: Template
                                 : 'text-[#8E8EA0] hover:bg-white/[0.08]'
                             }`}
                           >
-                            {linkedNext ? <Unlink className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
+                            {linkedNext ? (
+                              <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
                           </button>
                         )}
                         <button
@@ -363,7 +400,7 @@ export function TemplateEditorSheet({ open, onClose, editingTemplate }: Template
                           aria-label="Remove exercise"
                           className="flex h-7 w-7 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-[#EF4444]/15 hover:text-[#F87171] cursor-pointer"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -377,8 +414,9 @@ export function TemplateEditorSheet({ open, onClose, editingTemplate }: Template
                           <button
                             type="button"
                             onClick={() => cycleSetType(exIdx, sIdx)}
+                            aria-label={`Set ${sIdx + 1} type: ${s.setType}, tap to cycle`}
                             title="Tap to change set type (Working / Warmup / Dropset)"
-                            className={`px-2 py-1 text-xs font-bold border-r border-white/[0.06] cursor-pointer ${setTypeBadgeColor(
+                            className={`px-2 py-1 text-xs font-bold border-r border-white/[0.06] hover:brightness-125 cursor-pointer ${setTypeBadgeColor(
                               s.setType,
                             )}`}
                           >
@@ -402,7 +440,7 @@ export function TemplateEditorSheet({ open, onClose, editingTemplate }: Template
                         onClick={() => addSet(exIdx)}
                         className="inline-flex h-7 items-center gap-1 rounded-lg border border-dashed border-white/[0.15] px-2 text-[11px] font-semibold text-[#8E8EA0] hover:text-[#F4F4F7] cursor-pointer"
                       >
-                        <Plus className="h-3 w-3" />
+                        <Plus className="h-3 w-3" aria-hidden="true" />
                         Set
                       </button>
                     </div>
@@ -428,17 +466,19 @@ export function TemplateEditorSheet({ open, onClose, editingTemplate }: Template
               Cancel
             </Button>
             <Button className="flex-1" onClick={handleSave} disabled={saving}>
-              {saving ? 'Saving...' : 'Save Template'}
+              {saving ? 'Saving…' : 'Save Template'}
             </Button>
           </div>
         </div>
       </BottomSheet>
 
-      <ExercisePickerSheet
-        open={pickerOpen}
-        onClose={() => setPickerOpen(false)}
-        onSelect={handleAddExercises}
-      />
+      {pickerOpen && (
+        <ExercisePickerSheet
+          open
+          onClose={() => setPickerOpen(false)}
+          onSelect={handleAddExercises}
+        />
+      )}
     </>
   );
 }

@@ -228,22 +228,33 @@ export function evaluateSetPRsAgainstBaseline(
  * Returns a new Workout copy with updated prFlags.
  */
 export function evaluateWorkoutPRs(workout: Workout, priorCompletedWorkouts: Workout[]): Workout {
-  const targetTime = new Date(workout.startedAt).getTime();
-  const strictlyPrior = priorCompletedWorkouts.filter(
-    (w) =>
-      w.id !== workout.id &&
-      w.status === 'completed' &&
-      w.deletedAt === null &&
-      new Date(w.startedAt).getTime() <= targetTime,
-  );
-
-  // Cache baseline per exerciseId within this evaluation pass
+  const targetTime = Date.parse(workout.startedAt);
+  const targetIds = new Set(workout.exercises.map((ex) => ex.exerciseId));
   const baselines = new Map<string, ExerciseBaseline>();
+
+  // Single pass over strictly prior workouts to build baselines for all exercises in `workout`.
+  for (const w of priorCompletedWorkouts) {
+    if (w.id === workout.id || w.status !== 'completed' || w.deletedAt !== null) continue;
+    if (Date.parse(w.startedAt) > targetTime) continue;
+
+    for (const ex of w.exercises) {
+      if (!targetIds.has(ex.exerciseId)) continue;
+      let baseline = baselines.get(ex.exerciseId);
+      if (!baseline) {
+        baseline = createEmptyBaseline();
+        baselines.set(ex.exerciseId, baseline);
+      }
+      for (const s of ex.sets) {
+        if (!s.completed || s.setType === 'warmup') continue;
+        updateBaselineFromSet(baseline, s, ex.trackingTypeSnapshot);
+      }
+    }
+  }
 
   const updatedExercises = workout.exercises.map((ex) => {
     let baseline = baselines.get(ex.exerciseId);
     if (!baseline) {
-      baseline = computeBestBaseline(strictlyPrior, ex.exerciseId, ex.trackingTypeSnapshot);
+      baseline = createEmptyBaseline();
       baselines.set(ex.exerciseId, baseline);
     }
 
@@ -277,7 +288,7 @@ export function evaluateWorkoutPRs(workout: Workout, priorCompletedWorkouts: Wor
 export function recomputeAllWorkoutPRs(workouts: Workout[]): Workout[] {
   const completed = workouts
     .filter((w) => w.status === 'completed' && w.deletedAt === null)
-    .sort((a, b) => new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime());
+    .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
 
   const baselines = new Map<string, ExerciseBaseline>();
   const result = new Map<string, Workout>();
@@ -338,11 +349,10 @@ export function extractExercisePRSummary(
 
   for (const w of completedWorkouts) {
     if (w.status !== 'completed' || w.deletedAt !== null) continue;
-    const matches = w.exercises.filter((ex) => ex.exerciseId === exerciseId);
-    if (matches.length === 0) continue;
 
     let countedSession = false;
-    for (const ex of matches) {
+    for (const ex of w.exercises) {
+      if (ex.exerciseId !== exerciseId) continue;
       for (const s of ex.sets) {
         if (!s.completed || s.setType === 'warmup') continue;
         countedSession = true;

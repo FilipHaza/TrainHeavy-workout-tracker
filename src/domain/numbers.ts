@@ -1,12 +1,17 @@
+const WHITESPACE_RE = /\s+/g;
+const DECIMAL_RE = /^[+-]?(\d+\.?\d*|\.\d+)$/;
+const INTEGER_RE = /^\d+$/;
+const DIGITS_OPT_RE = /^\d*$/;
+
 /**
  * Parses decimal input accepting both comma (Czech mobile keyboard) and dot.
  * Returns null for empty/whitespace or invalid inputs, or clamps to >= 0 if nonNegative.
  */
 export function parseDecimalInput(raw: string, opts?: { min?: number; max?: number }): number | null {
-  const trimmed = raw.trim().replace(/\s+/g, '');
+  const trimmed = raw.trim().replace(WHITESPACE_RE, '');
   if (!trimmed) return null;
   const normalized = trimmed.replace(',', '.');
-  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(normalized)) {
+  if (!DECIMAL_RE.test(normalized)) {
     return null;
   }
   const num = Number(normalized);
@@ -17,9 +22,9 @@ export function parseDecimalInput(raw: string, opts?: { min?: number; max?: numb
 }
 
 export function parseIntegerInput(raw: string, opts?: { min?: number; max?: number }): number | null {
-  const trimmed = raw.trim().replace(/\s+/g, '');
+  const trimmed = raw.trim().replace(WHITESPACE_RE, '');
   if (!trimmed) return null;
-  if (!/^\d+$/.test(trimmed)) return null;
+  if (!INTEGER_RE.test(trimmed)) return null;
   const num = Number.parseInt(trimmed, 10);
   if (!Number.isFinite(num)) return null;
   if (opts?.min !== undefined && num < opts.min) return null;
@@ -29,8 +34,7 @@ export function parseIntegerInput(raw: string, opts?: { min?: number; max?: numb
 
 export function formatDecimal(val: number | null | undefined): string {
   if (val === null || val === undefined || !Number.isFinite(val)) return '';
-  const rounded = Math.round(val * 100) / 100;
-  return Number.isInteger(rounded) ? String(rounded) : String(rounded);
+  return String(Math.round(val * 100) / 100);
 }
 
 export function formatDuration(seconds: number | null | undefined): string {
@@ -82,7 +86,7 @@ export function parseMinutesSeconds(minRaw: string, secRaw: string): number | nu
   const minClean = minRaw.trim();
   const secClean = secRaw.trim();
   if (!minClean && !secClean) return null;
-  if (!/^\d*$/.test(minClean) || !/^\d*$/.test(secClean)) return null;
+  if (!DIGITS_OPT_RE.test(minClean) || !DIGITS_OPT_RE.test(secClean)) return null;
   const mins = minClean ? Number.parseInt(minClean, 10) : 0;
   const secs = secClean ? Number.parseInt(secClean, 10) : 0;
   if (!Number.isFinite(mins) || !Number.isFinite(secs)) return null;

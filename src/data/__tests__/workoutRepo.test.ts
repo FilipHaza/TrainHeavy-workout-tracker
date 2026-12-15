@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { TrainHeavyDB } from '../db';
 import { ensureDatabaseSeeded } from '../seed';
 import { bodyWeightRepo } from '../repositories/bodyWeightRepo';
@@ -317,5 +317,62 @@ describe('IndexedDB seeding, templates & workout lifecycle', () => {
     expect(collapsed[0].isUnilateral).toBe(true);
     expect(collapsed[0].sets).toHaveLength(3);
     expect(collapsed[0].sets.map((s) => s.setType)).toEqual(['warmup', 'working', 'working']);
+  });
+
+  it('recomputeAllPRs only writes workouts whose PR flags changed', async () => {
+    const makeCompleted = (id: string, startedAt: string, weightKg: number, prFlags: Array<'weight'>) => ({
+      id,
+      name: id,
+      templateId: null,
+      status: 'completed' as const,
+      startedAt,
+      completedAt: startedAt,
+      durationSec: 3600,
+      notes: '',
+      createdAt: startedAt,
+      updatedAt: startedAt,
+      deletedAt: null,
+      exercises: [
+        {
+          id: `${id}-ex`,
+          exerciseId: 'ex-bench-press-barbell',
+          exerciseNameSnapshot: 'Bench',
+          trackingTypeSnapshot: 'weight_reps' as const,
+          supersetGroupId: null,
+          restSecOverride: null,
+          notes: '',
+          sets: [
+            {
+              id: `${id}-s`,
+              setType: 'working' as const,
+              weightKg,
+              reps: 5,
+              durationSec: null,
+              rpe: null,
+              completed: true,
+              completedAt: startedAt,
+              prFlags,
+            },
+          ],
+        },
+      ],
+    });
+
+    // w1 is the baseline (no flags, correct). w2 beats it but is stored without flags (stale).
+    await testDb.workouts.bulkPut([
+      makeCompleted('w1', '2026-01-01T10:00:00.000Z', 80, []),
+      makeCompleted('w2', '2026-01-08T10:00:00.000Z', 90, []),
+    ]);
+
+    const spy = vi.spyOn(testDb.workouts, 'bulkPut');
+    await workoutRepo.recomputeAllPRs(testDb);
+    expect(spy).toHaveBeenCalledTimes(1);
+    const written = spy.mock.calls[0][0] as ReadonlyArray<{ id: string }>;
+    expect(written.map((w) => w.id)).toEqual(['w2']);
+
+    // Second run: nothing changed -> no write at all
+    spy.mockClear();
+    await workoutRepo.recomputeAllPRs(testDb);
+    expect(spy).not.toHaveBeenCalled();
   });
 });

@@ -36,11 +36,20 @@ export function HoldStopwatchBar({
 
   useEffect(() => {
     if (!running) return;
-    setNowMs(Date.now());
-    const id = window.setInterval(() => setNowMs(Date.now()), 100);
+    // Only commit a new `nowMs` when the displayed whole second changes (<= 1 render/sec).
+    const tick = () =>
+      setNowMs((prev) => {
+        const now = Date.now();
+        const base = startedAtMs ?? now;
+        const nextSec = Math.floor((accumulatedMs + Math.max(0, now - base)) / 1000);
+        const prevSec = Math.floor((accumulatedMs + Math.max(0, prev - base)) / 1000);
+        return nextSec === prevSec ? prev : now;
+      });
+    tick();
+    const id = window.setInterval(tick, 250);
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        setNowMs(Date.now());
+        tick();
         if (keepAwake) {
           void acquireWakeLock().then((ok) => {
             if (ok) acquiredLockRef.current = true;
@@ -53,7 +62,7 @@ export function HoldStopwatchBar({
       window.clearInterval(id);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [running, keepAwake]);
+  }, [running, keepAwake, startedAtMs, accumulatedMs]);
 
   useEffect(() => {
     return () => {
@@ -142,6 +151,7 @@ export function HoldStopwatchBar({
     >
       <div className="flex items-center gap-2 min-w-0">
         <Timer
+          aria-hidden="true"
           className={`h-4 w-4 shrink-0 ${
             running ? 'text-[#38BDF8]' : hasElapsed ? 'text-[#FBBF24]' : 'text-[#8E8EA0]'
           }`}
@@ -156,8 +166,10 @@ export function HoldStopwatchBar({
         <button
           type="button"
           onClick={cycleTargetSet}
+          disabled={sets.length <= 1}
+          aria-label={`Target set ${targetLabel}${sets.length > 1 ? ', tap to switch' : ''}`}
           title={sets.length > 1 ? 'Tap to select target set' : undefined}
-          className="rounded-md border border-white/[0.08] bg-[#121217] px-1.5 py-0.5 text-[11px] font-bold text-[#60A5FA] cursor-pointer"
+          className="rounded-md border border-white/[0.08] bg-[#121217] px-1.5 py-0.5 text-[11px] font-bold text-[#60A5FA] hover:border-[#3B82F6]/50 disabled:cursor-default disabled:hover:border-white/[0.08] cursor-pointer"
         >
           Set {targetLabel}
         </button>
@@ -171,7 +183,7 @@ export function HoldStopwatchBar({
             aria-label="Start hold stopwatch"
             className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#3B82F6] px-2.5 text-xs font-bold text-white hover:bg-[#2563EB] cursor-pointer"
           >
-            <Play className="h-3.5 w-3.5 fill-current" />
+            <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
             Start Hold
           </button>
         )}
@@ -182,18 +194,18 @@ export function HoldStopwatchBar({
               type="button"
               onClick={handlePause}
               aria-label="Pause hold stopwatch"
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#121217] px-2.5 text-xs font-semibold text-[#F4F4F7] cursor-pointer"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#121217] px-2.5 text-xs font-semibold text-[#F4F4F7] hover:bg-white/[0.06] cursor-pointer"
             >
-              <Pause className="h-3.5 w-3.5" />
+              <Pause className="h-3.5 w-3.5" aria-hidden="true" />
               Pause
             </button>
             <button
               type="button"
               onClick={handleLog}
               aria-label={`Log hold to Set ${targetLabel}`}
-              className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#10B981] px-2.5 text-xs font-bold text-[#052E1C] cursor-pointer"
+              className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#10B981] px-2.5 text-xs font-bold text-[#052E1C] hover:bg-[#059669] cursor-pointer"
             >
-              <Check className="h-3.5 w-3.5 stroke-[2.75]" />
+              <Check className="h-3.5 w-3.5 stroke-[2.75]" aria-hidden="true" />
               Log {targetLabel}
             </button>
           </>
@@ -207,20 +219,20 @@ export function HoldStopwatchBar({
               aria-label="Reset hold stopwatch"
               className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.1] bg-[#121217] text-[#8E8EA0] hover:text-[#F4F4F7] cursor-pointer"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={handleStart}
               aria-label="Resume hold stopwatch"
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#121217] px-2 text-xs font-semibold text-[#F4F4F7] cursor-pointer"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#121217] px-2 text-xs font-semibold text-[#F4F4F7] hover:bg-white/[0.06] cursor-pointer"
             >
-              <Play className="h-3 w-3 fill-current" />
+              <Play className="h-3 w-3 fill-current" aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={handleFill}
-              className="inline-flex h-8 items-center rounded-lg border border-[#3B82F6]/40 bg-[#3B82F6]/15 px-2 text-xs font-semibold text-[#60A5FA] cursor-pointer"
+              className="inline-flex h-8 items-center rounded-lg border border-[#3B82F6]/40 bg-[#3B82F6]/15 px-2 text-xs font-semibold text-[#60A5FA] hover:bg-[#3B82F6]/25 cursor-pointer"
             >
               Fill
             </button>
@@ -228,9 +240,9 @@ export function HoldStopwatchBar({
               type="button"
               onClick={handleLog}
               aria-label={`Log hold to Set ${targetLabel}`}
-              className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#10B981] px-2.5 text-xs font-bold text-[#052E1C] cursor-pointer"
+              className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#10B981] px-2.5 text-xs font-bold text-[#052E1C] hover:bg-[#059669] cursor-pointer"
             >
-              <Check className="h-3.5 w-3.5 stroke-[2.75]" />
+              <Check className="h-3.5 w-3.5 stroke-[2.75]" aria-hidden="true" />
               Log
             </button>
           </>

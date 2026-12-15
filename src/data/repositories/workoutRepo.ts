@@ -40,6 +40,20 @@ export function hasWorkoutDivergedFromTemplate(workout: Workout, template: Templ
   return false;
 }
 
+function havePRFlagsChanged(before: Workout, after: Workout): boolean {
+  if (before === after) return false;
+  for (let i = 0; i < after.exercises.length; i += 1) {
+    const beforeSets = before.exercises[i]?.sets ?? [];
+    const afterSets = after.exercises[i].sets;
+    for (let j = 0; j < afterSets.length; j += 1) {
+      const a = beforeSets[j]?.prFlags ?? [];
+      const b = afterSets[j].prFlags ?? [];
+      if (a.length !== b.length || a.some((flag, k) => flag !== b[k])) return true;
+    }
+  }
+  return false;
+}
+
 export function workoutToTemplateExercises(workout: Workout): TemplateExercise[] {
   return workout.exercises.map((ex) => ({
     id: generateId(),
@@ -300,7 +314,11 @@ export const workoutRepo = {
   async recomputeAllPRs(database: TrainHeavyDB = db): Promise<void> {
     const all = await database.workouts.toArray();
     const recomputed = recomputeAllWorkoutPRs(all);
-    await database.workouts.bulkPut(recomputed);
+    // Only write workouts whose PR flags actually changed, so unchanged history is not re-queued for cloud sync.
+    const changed = recomputed.filter((w, i) => havePRFlagsChanged(all[i], w));
+    if (changed.length > 0) {
+      await database.workouts.bulkPut(changed);
+    }
   },
 
   async getExerciseHistory(
@@ -354,23 +372,27 @@ export const workoutRepo = {
       database.settings,
       async () => {
         if (mode === 'replace') {
-          await database.exercises.clear();
-          await database.templates.clear();
-          await database.workouts.clear();
-          await database.bodyWeightEntries.clear();
-          await database.exercises.bulkPut(payload.exercises);
-          await database.templates.bulkPut(payload.templates);
-          await database.workouts.bulkPut(payload.workouts);
-          if (incomingWeights.length > 0) {
-            await database.bodyWeightEntries.bulkPut(incomingWeights);
-          }
-          await database.settings.put({
-            ...sanitizeBackupSettings(payload.settings),
-            id: 'app',
-            hasSeededDefaults: true,
-            muscleTaxonomyVersion: CURRENT_MUSCLE_TAXONOMY_VERSION,
-            updatedAt: nowIso(),
-          });
+          await Promise.all([
+            database.exercises.clear(),
+            database.templates.clear(),
+            database.workouts.clear(),
+            database.bodyWeightEntries.clear(),
+          ]);
+          await Promise.all([
+            database.exercises.bulkPut(payload.exercises),
+            database.templates.bulkPut(payload.templates),
+            database.workouts.bulkPut(payload.workouts),
+            incomingWeights.length > 0
+              ? database.bodyWeightEntries.bulkPut(incomingWeights)
+              : Promise.resolve(),
+            database.settings.put({
+              ...sanitizeBackupSettings(payload.settings),
+              id: 'app',
+              hasSeededDefaults: true,
+              muscleTaxonomyVersion: CURRENT_MUSCLE_TAXONOMY_VERSION,
+              updatedAt: nowIso(),
+            }),
+          ]);
         } else {
           // Merge by id, newest updatedAt wins
           const mergeTable = async <T extends { id: string; updatedAt: string }>(
@@ -388,12 +410,14 @@ export const workoutRepo = {
             await table.bulkPut(Array.from(map.values()));
           };
 
-          await mergeTable(payload.exercises, database.exercises);
-          await mergeTable(payload.templates, database.templates);
-          await mergeTable(payload.workouts, database.workouts);
-          if (incomingWeights.length > 0) {
-            await mergeTable(incomingWeights, database.bodyWeightEntries);
-          }
+          await Promise.all([
+            mergeTable(payload.exercises, database.exercises),
+            mergeTable(payload.templates, database.templates),
+            mergeTable(payload.workouts, database.workouts),
+            incomingWeights.length > 0
+              ? mergeTable(incomingWeights, database.bodyWeightEntries)
+              : Promise.resolve(),
+          ]);
         }
       },
     );

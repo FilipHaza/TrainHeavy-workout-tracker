@@ -8,18 +8,21 @@ import {
   Smartphone,
   Upload,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useState } from 'react';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { NumericInput } from '../../components/ui/NumericInput';
 import { db } from '../../data/db';
 import { settingsRepo } from '../../data/repositories/settingsRepo';
 import { buildBackupPayload, countWorkoutsSinceBackup, workoutsToCsv } from '../../domain/backup';
+import { formatShortDateWithYear } from '../../domain/dates';
 import { getPersistentStorageStatus, isWakeLockSupported } from '../../lib/pwa';
 import { useAppUiStore } from '../../stores/useAppUiStore';
 import { useRestTimerStore } from '../../stores/useRestTimerStore';
 import { CloudSyncCard } from './CloudSyncCard';
-import { ImportModal } from './ImportModal';
+const ImportModal = lazy(() =>
+  import('./ImportModal').then((m) => ({ default: m.ImportModal })),
+);
 
 function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -32,9 +35,15 @@ function downloadBlob(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+const EFFORT_SCALE_OPTIONS = [
+  { key: 'rpe', label: 'RPE (6–10)' },
+  { key: 'rir', label: 'RIR (Reps Left)' },
+] as const;
+
 export function SettingsPage() {
   const pushToast = useAppUiStore((s) => s.pushToast);
   const syncTimerPrefs = useRestTimerStore((s) => s.syncPrefs);
+  const restTimerLabelId = useId();
 
   const settings = useLiveQuery(async () => settingsRepo.get(), []);
   const liveWorkoutsSinceBackup = useLiveQuery(async () => {
@@ -44,6 +53,8 @@ export function SettingsPage() {
   }, [settings?.lastBackupAt]);
   const [storageStatus, setStorageStatus] = useState<'persisted' | 'standard' | 'unsupported'>('standard');
   const [importOpen, setImportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const handleCloseImport = useCallback(() => setImportOpen(false), []);
 
   useEffect(() => {
     void getPersistentStorageStatus().then(setStorageStatus);
@@ -59,6 +70,18 @@ export function SettingsPage() {
     workoutsSinceBackup >= 10 || (daysSinceBackup !== null && daysSinceBackup >= 14);
 
   const handleJsonBackup = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      await runJsonBackup();
+    } catch (err) {
+      pushToast(err instanceof Error ? `Backup failed: ${err.message}` : 'Backup failed.', 'danger');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const runJsonBackup = async () => {
     const [exercises, templates, workouts, bodyWeightEntries, currentSettings] = await Promise.all([
       db.exercises.toArray(),
       db.templates.toArray(),
@@ -107,18 +130,26 @@ export function SettingsPage() {
   };
 
   const handleCsvExport = async () => {
-    const workouts = await db.workouts.toArray();
-    const csv = workoutsToCsv(workouts);
-    const dateTag = new Date().toISOString().slice(0, 10);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    downloadBlob(blob, `trainheavy-workouts-${dateTag}.csv`);
-    pushToast('Workouts exported to CSV', 'success');
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const workouts = await db.workouts.toArray();
+      const csv = workoutsToCsv(workouts);
+      const dateTag = new Date().toISOString().slice(0, 10);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      downloadBlob(blob, `trainheavy-workouts-${dateTag}.csv`);
+      pushToast('Workouts exported to CSV', 'success');
+    } catch (err) {
+      pushToast(err instanceof Error ? `Export failed: ${err.message}` : 'Export failed.', 'danger');
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-xl font-extrabold tracking-tight text-[#F4F4F7]">Settings</h1>
+        <h1 className="text-balance text-xl font-extrabold tracking-tight text-[#F4F4F7]">Settings</h1>
         <p className="text-xs text-[#8E8EA0]">Cloud sync, training preferences &amp; backups</p>
       </header>
 
@@ -140,20 +171,16 @@ export function SettingsPage() {
             </span>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            {(
-              [
-                { key: 'rpe', label: 'RPE (6–10)' },
-                { key: 'rir', label: 'RIR (Reps Left)' },
-              ] as const
-            ).map((opt) => (
+            {EFFORT_SCALE_OPTIONS.map((opt) => (
               <button
                 key={opt.key}
                 type="button"
+                aria-pressed={settings.effortScale === opt.key}
                 onClick={() => void settingsRepo.update({ effortScale: opt.key })}
                 className={`h-10 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
                   settings.effortScale === opt.key
                     ? 'border-[#3B82F6] bg-[#3B82F6] text-white'
-                    : 'border-white/[0.08] bg-[#1B1B24] text-[#8E8EA0]'
+                    : 'border-white/[0.08] bg-[#1B1B24] text-[#8E8EA0] hover:text-[#F4F4F7]'
                 }`}
               >
                 {opt.label}
@@ -165,7 +192,9 @@ export function SettingsPage() {
         {/* Default Rest Timer */}
         <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] pt-3">
           <div>
-            <div className="text-sm font-semibold text-[#F4F4F7]">Default Rest Timer (sec)</div>
+            <div id={restTimerLabelId} className="text-sm font-semibold text-[#F4F4F7]">
+              Default Rest Timer (sec)
+            </div>
             <div className="text-xs text-[#8E8EA0]">Used when an exercise has no custom rest</div>
           </div>
           <div className="w-20">
@@ -248,7 +277,7 @@ export function SettingsPage() {
           </h2>
           {backupDue && (
             <Badge tone="amber">
-              <AlertTriangle className="h-3 w-3" />
+              <AlertTriangle className="h-3 w-3" aria-hidden="true" />
               Backup Due
             </Badge>
           )}
@@ -258,13 +287,7 @@ export function SettingsPage() {
           <div className="flex justify-between">
             <span className="text-[#8E8EA0]">Last JSON backup</span>
             <span className="font-semibold text-[#F4F4F7]">
-              {settings.lastBackupAt
-                ? new Date(settings.lastBackupAt).toLocaleDateString('en-US', {
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric',
-                  })
-                : 'Never'}
+              {settings.lastBackupAt ? formatShortDateWithYear(settings.lastBackupAt) : 'Never'}
             </span>
           </div>
           <div className="flex justify-between">
@@ -276,16 +299,16 @@ export function SettingsPage() {
         </div>
 
         <div className="grid grid-cols-1 gap-2.5">
-          <Button className="w-full" onClick={handleJsonBackup}>
-            <Share2 className="h-4 w-4" />
+          <Button className="w-full" disabled={exporting} onClick={handleJsonBackup}>
+            <Share2 className="h-4 w-4" aria-hidden="true" />
             Backup Data (JSON)
           </Button>
-          <Button variant="secondary" className="w-full" onClick={handleCsvExport}>
-            <FileSpreadsheet className="h-4 w-4 text-[#10B981]" />
+          <Button variant="secondary" className="w-full" disabled={exporting} onClick={handleCsvExport}>
+            <FileSpreadsheet className="h-4 w-4 text-[#10B981]" aria-hidden="true" />
             Export Workouts (CSV)
           </Button>
           <Button variant="secondary" className="w-full" onClick={() => setImportOpen(true)}>
-            <Upload className="h-4 w-4 text-[#38BDF8]" />
+            <Upload className="h-4 w-4 text-[#38BDF8]" aria-hidden="true" />
             Import from Arrow / CSV / JSON
           </Button>
         </div>
@@ -297,7 +320,7 @@ export function SettingsPage() {
 
         <div className="flex items-center justify-between">
           <span className="inline-flex items-center gap-2 text-[#C4C4D0]">
-            <HardDrive className="h-4 w-4 text-[#3B82F6]" />
+            <HardDrive className="h-4 w-4 text-[#3B82F6]" aria-hidden="true" />
             Browser Persistent Storage
           </span>
           <Badge tone={storageStatus === 'persisted' ? 'emerald' : 'neutral'}>
@@ -310,7 +333,7 @@ export function SettingsPage() {
         </div>
 
         <div className="flex items-start gap-2.5 rounded-xl bg-[#1B1B24]/60 p-3 text-[#8E8EA0] leading-relaxed">
-          <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-[#60A5FA]" />
+          <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-[#60A5FA]" aria-hidden="true" />
           <span>
             <strong className="text-[#F4F4F7]">Install TrainHeavy:</strong> On iOS Safari tap{' '}
             <span className="text-[#F4F4F7]">Share → Add to Home Screen</span>. On Android Chrome
@@ -322,13 +345,17 @@ export function SettingsPage() {
         <div className="flex items-center justify-between pt-1 text-[11px] text-[#555568]">
           <span>TrainHeavy PWA v1.0.0</span>
           <span className="inline-flex items-center gap-1">
-            <Download className="h-3 w-3" />
+            <Download className="h-3 w-3" aria-hidden="true" />
             Metric (kg) · Local IndexedDB
           </span>
         </div>
       </section>
 
-      <ImportModal open={importOpen} onClose={() => setImportOpen(false)} />
+      {importOpen ? (
+        <Suspense fallback={null}>
+          <ImportModal open onClose={handleCloseImport} />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

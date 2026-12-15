@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { parseMinutesSeconds, splitMinutesSeconds } from '../../domain/numbers';
 
 interface DurationInputProps {
@@ -21,22 +21,14 @@ export function DurationInput({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const secsInputRef = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
+  const [minRaw, setMinRaw] = useState<string>('');
+  const [secRaw, setSecRaw] = useState<string>('');
 
-  const initialParts = splitMinutesSeconds(value);
-  const [minRaw, setMinRaw] = useState<string>(() =>
-    initialParts ? String(initialParts.mins).padStart(2, '0') : '',
-  );
-  const [secRaw, setSecRaw] = useState<string>(() =>
-    initialParts ? String(initialParts.secs).padStart(2, '0') : '',
-  );
-
-  useEffect(() => {
-    if (!focused) {
-      const parts = splitMinutesSeconds(value);
-      setMinRaw(parts ? String(parts.mins).padStart(2, '0') : '');
-      setSecRaw(parts ? String(parts.secs).padStart(2, '0') : '');
-    }
-  }, [value, focused]);
+  const propParts = splitMinutesSeconds(value);
+  const formattedMin = propParts ? String(propParts.mins).padStart(2, '0') : '';
+  const formattedSec = propParts ? String(propParts.secs).padStart(2, '0') : '';
+  const displayMin = focused ? minRaw : formattedMin;
+  const displaySec = focused ? secRaw : formattedSec;
 
   const phParts = splitMinutesSeconds(placeholderSec);
   const minPlaceholder = phParts ? String(phParts.mins).padStart(2, '0') : '00';
@@ -63,7 +55,11 @@ export function DurationInput({
   };
 
   const handleContainerFocus = () => {
-    setFocused(true);
+    if (!focused) {
+      setMinRaw(formattedMin);
+      setSecRaw(formattedSec);
+      setFocused(true);
+    }
   };
 
   const handleContainerBlur = (e: React.FocusEvent<HTMLDivElement>) => {
@@ -89,7 +85,7 @@ export function DurationInput({
       ref={wrapperRef}
       onFocus={handleContainerFocus}
       onBlur={handleContainerBlur}
-      className={`flex h-10 items-center justify-center rounded-lg border border-white/[0.06] bg-[#1B1B24]/90 px-0.5 tabular-nums transition-colors focus-within:border-[#3B82F6] focus-within:bg-[#1B1B24] ${
+      className={`flex h-10 items-center justify-center rounded-lg border border-white/[0.06] bg-[#1B1B24]/90 px-0.5 tabular-nums transition-colors focus-within:border-[#3B82F6] focus-within:bg-[#1B1B24] focus-within:ring-2 focus-within:ring-[#3B82F6] ${
         disabled ? 'opacity-50' : ''
       } ${className}`}
     >
@@ -98,7 +94,7 @@ export function DurationInput({
         inputMode="numeric"
         enterKeyHint="next"
         aria-label={`${ariaLabel} minutes`}
-        value={minRaw}
+        value={displayMin}
         placeholder={minPlaceholder}
         disabled={disabled}
         onFocus={(e) => e.currentTarget.select()}
@@ -112,7 +108,7 @@ export function DurationInput({
         inputMode="numeric"
         enterKeyHint="done"
         aria-label={`${ariaLabel} seconds`}
-        value={secRaw}
+        value={displaySec}
         placeholder={secPlaceholder}
         disabled={disabled}
         onFocus={(e) => e.currentTarget.select()}

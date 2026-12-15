@@ -26,13 +26,13 @@ export function BottomNav({ backupDue = false }: BottomNavProps) {
             to={to}
             end={to === '/'}
             className={({ isActive }) =>
-              `relative flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold transition-colors ${
+              `relative flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6] ${
                 isActive ? 'text-[#3B82F6]' : 'text-[#8E8EA0] hover:text-[#F4F4F7]'
               }`
             }
           >
             <div className="relative">
-              <Icon className="h-5 w-5" />
+              <Icon className="h-5 w-5" aria-hidden="true" />
               {label === 'Settings' && backupDue && (
                 <span
                   aria-label="Backup recommended"

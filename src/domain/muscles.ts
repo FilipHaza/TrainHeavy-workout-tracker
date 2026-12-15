@@ -308,7 +308,10 @@ function finalizeMuscleBreakdown(
     (m) => !primarySetCount.has(m),
   );
 
-  const maxPrimarySets = Math.max(1, ...Array.from(primarySetCount.values()));
+  let maxPrimarySets = 1;
+  for (const count of primarySetCount.values()) {
+    if (count > maxPrimarySets) maxPrimarySets = count;
+  }
   const intensityByMuscle: Partial<Record<AnatomicalMuscle, number>> = {};
 
   for (const [m, count] of primarySetCount.entries()) {
@@ -358,9 +361,10 @@ export function computeWorkoutsMuscles(
       const workingCompleted = countLogicalSets(
         wEx.sets.filter((s) => s.completed && s.setType !== 'warmup'),
       );
-      const anyCompleted = countLogicalSets(wEx.sets.filter((s) => s.completed));
       const effectiveSets =
-        workingCompleted > 0 ? workingCompleted : anyCompleted > 0 ? anyCompleted : 0;
+        workingCompleted > 0
+          ? workingCompleted
+          : countLogicalSets(wEx.sets.filter((s) => s.completed));
 
       if (effectiveSets === 0) continue;
 
@@ -395,7 +399,10 @@ export function computeTemplateMuscles(
     const meta = exerciseMap.get(tEx.exerciseId);
     if (!meta) continue;
 
-    const working = tEx.sets.filter((s) => s.setType !== 'warmup').length;
+    let working = 0;
+    for (const s of tEx.sets) {
+      if (s.setType !== 'warmup') working += 1;
+    }
     const effectiveSets = working > 0 ? working : tEx.sets.length > 0 ? tEx.sets.length : 1;
 
     const { primary, secondary } = computeExerciseMuscles(meta);

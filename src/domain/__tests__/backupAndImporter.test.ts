@@ -213,4 +213,24 @@ date;workout_name;exercise;set_type;weight_kg;reps;duration_sec;rir;notes
     expect(built.workouts[0].exercises[0].sets[0].rpe).toBe(8.5); // RIR 1.5 -> RPE 8.5
     expect(built.workouts[0].exercises[2].sets[0].durationSec).toBe(60);
   });
+
+  it('derives each imported workout duration from its own set count', () => {
+    const lines = ['date;workout_name;exercise;set_type;weight_kg;reps'];
+    for (let i = 0; i < 16; i += 1) lines.push('2026-03-01;Big;Barbell Bench Press;working;60;8');
+    for (let i = 0; i < 2; i += 1) lines.push('2026-03-08;Small;Barbell Bench Press;working;60;8');
+
+    const parsed = parseCsvText(lines.join('\n'));
+    const mapping = detectCsvColumnMapping(parsed.headers);
+    const suggestions = matchExercisesToLibrary(['Barbell Bench Press'], SEED_EXERCISES, new Map());
+    const built = buildWorkoutsFromCsvRows({
+      rows: parsed.rows,
+      mapping,
+      suggestions,
+      library: SEED_EXERCISES,
+    });
+
+    expect(built.workouts).toHaveLength(2);
+    expect(built.workouts[0].durationSec).toBe(1920); // 16 sets * 120s
+    expect(built.workouts[1].durationSec).toBe(1800); // 2 sets -> floor of 1800s
+  });
 });

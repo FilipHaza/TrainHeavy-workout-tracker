@@ -124,6 +124,20 @@ export interface CsvColumnMapping {
   notes: string | null;
 }
 
+const DATE_PATTERNS = [/^date$/, /workout.?date/, /started.?at/, /timestamp/, /datum/];
+const WORKOUT_NAME_PATTERNS = [/^workout.?name$/, /^workout$/, /^routine/, /^title$/, /^session/];
+const EXERCISE_PATTERNS = [/^exercise$/, /exercise.?name/, /movement/, /lift/, /cvik/];
+const SET_TYPE_PATTERNS = [/^set.?type$/, /^type$/];
+const WEIGHT_PATTERNS = [/^weight/, /^load/, /kg$/, /lbs?$/, /vaha/];
+const REPS_PATTERNS = [/^reps?$/, /repetitions/, /opak/];
+const DURATION_PATTERNS = [/duration/, /^seconds?$/, /^sec$/, /^time$/];
+const RPE_PATTERNS = [/^rpe$/];
+const RIR_PATTERNS = [/^rir$/];
+const NOTES_PATTERNS = [/^notes?$/, /exercise.?notes/, /comment/];
+const APOSTROPHE_RE = /['’]/g;
+const NON_ALNUM_RE = /[^a-z0-9]+/g;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 export function detectCsvColumnMapping(headers: string[]): CsvColumnMapping {
   const find = (patterns: RegExp[]): string | null => {
     for (const p of patterns) {
@@ -134,24 +148,24 @@ export function detectCsvColumnMapping(headers: string[]): CsvColumnMapping {
   };
 
   return {
-    date: find([/^date$/, /workout.?date/, /started.?at/, /timestamp/, /datum/]),
-    workoutName: find([/^workout.?name$/, /^workout$/, /^routine/, /^title$/, /^session/]),
-    exercise: find([/^exercise$/, /exercise.?name/, /movement/, /lift/, /cvik/]),
-    setType: find([/^set.?type$/, /^type$/]),
-    weight: find([/^weight/, /^load/, /kg$/, /lbs?$/, /vaha/]),
-    reps: find([/^reps?$/, /repetitions/, /opak/]),
-    durationSec: find([/duration/, /^seconds?$/, /^sec$/, /^time$/]),
-    rpe: find([/^rpe$/]),
-    rir: find([/^rir$/]),
-    notes: find([/^notes?$/, /exercise.?notes/, /comment/]),
+    date: find(DATE_PATTERNS),
+    workoutName: find(WORKOUT_NAME_PATTERNS),
+    exercise: find(EXERCISE_PATTERNS),
+    setType: find(SET_TYPE_PATTERNS),
+    weight: find(WEIGHT_PATTERNS),
+    reps: find(REPS_PATTERNS),
+    durationSec: find(DURATION_PATTERNS),
+    rpe: find(RPE_PATTERNS),
+    rir: find(RIR_PATTERNS),
+    notes: find(NOTES_PATTERNS),
   };
 }
 
 export function normalizeExerciseName(name: string): string {
   return name
     .toLowerCase()
-    .replace(/['’]/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(APOSTROPHE_RE, '')
+    .replace(NON_ALNUM_RE, ' ')
     .trim();
 }
 
@@ -183,14 +197,16 @@ export function matchExercisesToLibrary(
       };
     }
 
-    // Token containment fallback
+    // Token containment fallback over already-normalized library entries
     const tokens = norm.split(' ').filter(Boolean);
     let fuzzy: Exercise | undefined;
     if (tokens.length > 0) {
-      fuzzy = activeLib.find((ex) => {
-        const libNorm = normalizeExerciseName(ex.name);
-        return libNorm === norm || (tokens.length >= 2 && tokens.every((t) => libNorm.includes(t)));
-      });
+      for (const [libNorm, ex] of byNormalized.entries()) {
+        if (libNorm === norm || (tokens.length >= 2 && tokens.every((t) => libNorm.includes(t)))) {
+          fuzzy = ex;
+          break;
+        }
+      }
     }
 
     if (fuzzy) {
@@ -234,7 +250,7 @@ function parseImportDate(raw: string | undefined): string {
   const trimmed = (raw ?? '').trim();
   if (!trimmed) return new Date().toISOString();
   // Try YYYY-MM-DD directly
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+  if (ISO_DATE_RE.test(trimmed)) {
     return `${trimmed}T12:00:00.000Z`;
   }
   const parsed = new Date(trimmed);
@@ -413,6 +429,8 @@ export function buildWorkoutsFromCsvRows(params: {
 
     if (exercises.length === 0) continue;
 
+    const workoutSetCount = exercises.reduce((sum, ex) => sum + ex.sets.length, 0);
+
     workouts.push({
       id: generateId(),
       name: group.name,
@@ -420,7 +438,7 @@ export function buildWorkoutsFromCsvRows(params: {
       status: 'completed',
       startedAt: group.dateIso,
       completedAt: group.dateIso,
-      durationSec: Math.max(1800, totalSets * 120), // reasonable default if CSV had no duration
+      durationSec: Math.max(1800, workoutSetCount * 120), // reasonable default if CSV had no duration
       notes: 'Imported workout',
       exercises,
       createdAt: now,
@@ -429,13 +447,15 @@ export function buildWorkoutsFromCsvRows(params: {
     });
   }
 
-  workouts.sort((a, b) => new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime());
+  const sortedWorkouts = [...workouts].sort(
+    (a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt),
+  );
 
   return {
-    workouts,
+    workouts: sortedWorkouts,
     newCustomExercises: Array.from(newCustomMap.values()),
     totalSets,
-    earliestDate: workouts[0]?.startedAt.slice(0, 10) ?? null,
-    latestDate: workouts[workouts.length - 1]?.startedAt.slice(0, 10) ?? null,
+    earliestDate: sortedWorkouts[0]?.startedAt.slice(0, 10) ?? null,
+    latestDate: sortedWorkouts[sortedWorkouts.length - 1]?.startedAt.slice(0, 10) ?? null,
   };
 }

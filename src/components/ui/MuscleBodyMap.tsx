@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   SPLIT_BACK_PATHS,
   SPLIT_FRONT_PATHS,
@@ -22,9 +22,11 @@ interface MuscleBodyMapProps {
   emptyNote?: string;
 }
 
+const EMPTY_MUSCLES: AnatomicalMuscle[] = [];
+
 export function MuscleBodyMap({
   primary,
-  secondary = [],
+  secondary = EMPTY_MUSCLES,
   intensityByMuscle,
   muscleTags,
   compact = false,
@@ -33,21 +35,26 @@ export function MuscleBodyMap({
 }: MuscleBodyMapProps) {
   const [selectedMuscle, setSelectedMuscle] = useState<AnatomicalMuscle | null>(null);
 
-  const primarySet = new Set(primary);
-  const secondarySet = new Set(secondary.filter((m) => !primarySet.has(m)));
+  const primarySet = useMemo(() => new Set(primary), [primary]);
+  const secondarySet = useMemo(
+    () => new Set(secondary.filter((m) => !primarySet.has(m))),
+    [secondary, primarySet],
+  );
 
-  const tags: MuscleTag[] =
-    muscleTags ??
-    [
-      ...primary.map((m) => ({ muscle: m, role: 'primary' as const, sets: 0 })),
-      ...Array.from(secondarySet).map((m) => ({
-        muscle: m,
-        role: 'secondary' as const,
-        sets: 0,
-      })),
-    ];
+  const tags = useMemo<MuscleTag[]>(
+    () =>
+      muscleTags ?? [
+        ...primary.map((m) => ({ muscle: m, role: 'primary' as const, sets: 0 })),
+        ...Array.from(secondarySet).map((m) => ({
+          muscle: m,
+          role: 'secondary' as const,
+          sets: 0,
+        })),
+      ],
+    [muscleTags, primary, secondarySet],
+  );
 
-  const tagByMuscle = new Map(tags.map((t) => [t.muscle, t]));
+  const tagByMuscle = useMemo(() => new Map(tags.map((t) => [t.muscle, t])), [tags]);
 
   const renderPaths = (defs: SplitBodyPath[]) =>
     defs.map((def) => {
@@ -105,8 +112,18 @@ export function MuscleBodyMap({
           strokeOpacity={strokeOpacity}
           strokeWidth={strokeWidth}
           strokeLinejoin="round"
-          className="cursor-pointer transition-opacity duration-150"
+          tabIndex={0}
+          role="button"
+          aria-label={MUSCLE_LABELS[muscle]}
+          aria-pressed={isSelected}
+          className="cursor-pointer transition-opacity duration-150 motion-reduce:transition-none focus:outline-none focus-visible:stroke-[#93C5FD]"
           onClick={() => setSelectedMuscle((prev) => (prev === muscle ? null : muscle))}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setSelectedMuscle((prev) => (prev === muscle ? null : muscle));
+            }
+          }}
         >
           <title>{MUSCLE_LABELS[muscle]}</title>
         </path>

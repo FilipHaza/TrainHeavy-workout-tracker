@@ -24,9 +24,25 @@
     color: #F4F4F7;
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
-    overscroll-behavior-y: contain;
     touch-action: manipulation;
     color-scheme: dark;
+  }
+
+  @media (pointer: fine) {
+    html {
+      overscroll-behavior: none;
+    }
+  }
+
+  :focus-visible {
+    outline: 2px solid #3B82F6;
+    outline-offset: 2px;
+  }
+
+  select option,
+  select optgroup {
+    background-color: #121217;
+    color: #F4F4F7;
   }
 
   button,
@@ -67,6 +83,19 @@
 
 .pt-safe {
   padding-top: env(safe-area-inset-top, 0px);
+}
+
+.content-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Remove number spinners just in case */

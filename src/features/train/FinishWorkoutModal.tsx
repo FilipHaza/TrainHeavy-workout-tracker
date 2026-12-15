@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Trophy, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { BottomSheet } from '../../components/ui/BottomSheet';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -10,7 +10,7 @@ import { calculateWorkoutTotalVolume, countCompletedWorkingSets } from '../../do
 import { computeWorkoutMuscles } from '../../domain/muscles';
 import { formatDecimal, formatDuration } from '../../domain/numbers';
 import { evaluateWorkoutPRs } from '../../domain/prEngine';
-import type { Template, Workout } from '../../domain/types';
+import type { Exercise, Template, Workout } from '../../domain/types';
 import { hasWorkoutDivergedFromTemplate } from '../../data/repositories/workoutRepo';
 
 interface FinishWorkoutModalProps {
@@ -19,6 +19,8 @@ interface FinishWorkoutModalProps {
   workout: Workout;
   sourceTemplate?: Template;
   priorCompletedWorkouts: Workout[];
+  /** Optional exercise library map from the parent; avoids a duplicate live query. */
+  exercisesMap?: Map<string, Exercise>;
   elapsedSec: number;
   onConfirmFinish: (options: {
     saveAsNewTemplateName?: string;
@@ -33,19 +35,22 @@ export function FinishWorkoutModal({
   workout,
   sourceTemplate,
   priorCompletedWorkouts,
+  exercisesMap: exercisesMapProp,
   elapsedSec,
   onConfirmFinish,
   onDiscard,
 }: FinishWorkoutModalProps) {
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
-  const [newTemplateName, setNewTemplateName] = useState('');
+  const [newTemplateName, setNewTemplateName] = useState(workout.name);
   const [updateTemplate, setUpdateTemplate] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const exercisesMap = useLiveQuery(async () => {
+  const liveExercisesMap = useLiveQuery(async () => {
+    if (exercisesMapProp) return undefined;
     const all = await db.exercises.toArray();
     return new Map(all.map((e) => [e.id, e]));
-  }, []);
+  }, [exercisesMapProp]);
+  const exercisesMap = exercisesMapProp ?? liveExercisesMap;
 
   const previewWorkout = useMemo(() => {
     const cleaned: Workout = {
@@ -58,12 +63,17 @@ export function FinishWorkoutModal({
     return evaluateWorkoutPRs(cleaned, priorCompletedWorkouts);
   }, [workout, priorCompletedWorkouts]);
 
-  const completedSetsCount = countCompletedWorkingSets(previewWorkout);
-  const totalCompletedIncludingWarmups = previewWorkout.exercises.reduce(
-    (sum, ex) => sum + ex.sets.length,
-    0,
+  const { completedSetsCount, totalCompletedIncludingWarmups, totalVolume } = useMemo(
+    () => ({
+      completedSetsCount: countCompletedWorkingSets(previewWorkout),
+      totalCompletedIncludingWarmups: previewWorkout.exercises.reduce(
+        (sum, ex) => sum + ex.sets.length,
+        0,
+      ),
+      totalVolume: calculateWorkoutTotalVolume(previewWorkout),
+    }),
+    [previewWorkout],
   );
-  const totalVolume = calculateWorkoutTotalVolume(previewWorkout);
 
   const muscleBreakdown = useMemo(() => {
     if (!exercisesMap) return null;
@@ -76,25 +86,18 @@ export function FinishWorkoutModal({
   }, [workout, sourceTemplate]);
 
   const achievedPRs = useMemo(() => {
-    const items: Array<{ exerciseName: string; flags: string[] }> = [];
+    const items: Array<{ id: string; exerciseName: string; flags: string[] }> = [];
     for (const ex of previewWorkout.exercises) {
       const flagSet = new Set<string>();
       for (const s of ex.sets) {
         for (const f of s.prFlags) flagSet.add(f);
       }
       if (flagSet.size > 0) {
-        items.push({ exerciseName: ex.exerciseNameSnapshot, flags: Array.from(flagSet) });
+        items.push({ id: ex.id, exerciseName: ex.exerciseNameSnapshot, flags: Array.from(flagSet) });
       }
     }
     return items;
   }, [previewWorkout]);
-
-  useEffect(() => {
-    if (!open) return;
-    setSaveAsTemplate(false);
-    setNewTemplateName(workout.name);
-    setUpdateTemplate(false);
-  }, [open, workout.name]);
 
   const handleFinish = async () => {
     setSubmitting(true);
@@ -159,13 +162,13 @@ export function FinishWorkoutModal({
         {achievedPRs.length > 0 && (
           <div className="rounded-2xl border border-[#F59E0B]/25 bg-[#F59E0B]/10 p-3.5">
             <div className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#FBBF24]">
-              <Trophy className="h-4 w-4" />
+              <Trophy className="h-4 w-4" aria-hidden="true" />
               New Personal Records
             </div>
             <div className="space-y-1.5">
-              {achievedPRs.map((item, idx) => (
-                <div key={idx} className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-[#F4F4F7]">{item.exerciseName}</span>
+              {achievedPRs.map((item) => (
+                <div key={item.id} className="flex items-center justify-between gap-2 text-xs">
+                  <span className="min-w-0 truncate font-semibold text-[#F4F4F7]">{item.exerciseName}</span>
                   <div className="flex gap-1">
                     {item.flags.map((f) => (
                       <Badge key={f} tone="amber">
@@ -183,10 +186,10 @@ export function FinishWorkoutModal({
         {!workout.templateId && totalCompletedIncludingWarmups > 0 && (
           <div className="rounded-xl border border-white/[0.08] bg-[#1B1B24]/70 p-3.5 space-y-2.5">
             <label className="flex items-center justify-between gap-3 cursor-pointer">
-              <div>
-                <div className="text-sm font-semibold text-[#F4F4F7]">Save as Template</div>
-                <div className="text-xs text-[#8E8EA0]">Reuse this exercise lineup next time</div>
-              </div>
+              <span className="block">
+                <span className="block text-sm font-semibold text-[#F4F4F7]">Save as Template</span>
+                <span className="block text-xs text-[#8E8EA0]">Reuse this exercise lineup next time</span>
+              </span>
               <input
                 type="checkbox"
                 checked={saveAsTemplate}
@@ -198,10 +201,13 @@ export function FinishWorkoutModal({
             {saveAsTemplate && (
               <input
                 type="text"
+                name="templateName"
+                autoComplete="off"
+                aria-label="Template name"
                 value={newTemplateName}
                 onChange={(e) => setNewTemplateName(e.target.value)}
-                placeholder="Template name..."
-                className="h-10 w-full rounded-xl border border-white/[0.08] bg-[#121217] px-3 text-sm text-[#F4F4F7] focus:border-[#3B82F6] focus:outline-none"
+                placeholder="Template name…"
+                className="h-10 w-full rounded-xl border border-white/[0.08] bg-[#121217] px-3 text-sm text-[#F4F4F7] focus:border-[#3B82F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
               />
             )}
           </div>
@@ -219,22 +225,24 @@ export function FinishWorkoutModal({
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 type="button"
+                aria-pressed={updateTemplate}
                 onClick={() => setUpdateTemplate(true)}
                 className={`h-9 rounded-lg border text-xs font-semibold cursor-pointer ${
                   updateTemplate
                     ? 'border-[#3B82F6] bg-[#3B82F6] text-white'
-                    : 'border-white/[0.1] bg-[#121217] text-[#8E8EA0]'
+                    : 'border-white/[0.1] bg-[#121217] text-[#8E8EA0] hover:text-[#F4F4F7]'
                 }`}
               >
                 Update Template
               </button>
               <button
                 type="button"
+                aria-pressed={!updateTemplate}
                 onClick={() => setUpdateTemplate(false)}
                 className={`h-9 rounded-lg border text-xs font-semibold cursor-pointer ${
                   !updateTemplate
                     ? 'border-[#3B82F6] bg-[#3B82F6] text-white'
-                    : 'border-white/[0.1] bg-[#121217] text-[#8E8EA0]'
+                    : 'border-white/[0.1] bg-[#121217] text-[#8E8EA0] hover:text-[#F4F4F7]'
                 }`}
               >
                 Keep Original
@@ -253,12 +261,12 @@ export function FinishWorkoutModal({
             disabled={submitting || totalCompletedIncludingWarmups === 0}
             onClick={handleFinish}
           >
-            {submitting ? 'Saving...' : 'Complete Workout'}
+            {submitting ? 'Saving…' : 'Complete Workout'}
           </Button>
         </div>
 
         <Button variant="danger" className="w-full" onClick={onDiscard}>
-          <Trash2 className="h-4 w-4" />
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
           End Without Saving
         </Button>
       </div>

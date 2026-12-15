@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 interface BottomSheetProps {
   open: boolean;
@@ -39,9 +39,21 @@ export function BottomSheet({
   maxHeightClass = 'max-h-[88dvh]',
   disableBodyScroll = false,
 }: BottomSheetProps) {
+  const titleId = useId();
   const sheetRef = useRef<HTMLDivElement>(null);
-  const [dragY, setDragY] = useState(0);
+  const backdropRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState(false);
+
+  // Drag offset is applied straight to the DOM so swiping never re-renders the sheet content.
+  const applyDrag = (y: number) => {
+    if (sheetRef.current) {
+      sheetRef.current.style.transform = y > 0 ? `translateY(${y}px)` : '';
+    }
+    if (backdropRef.current) {
+      const opacity = Math.max(0.25, 0.75 * (1 - y / 380));
+      backdropRef.current.style.backgroundColor = `rgba(0, 0, 0, ${opacity})`;
+    }
+  };
 
   const gestureRef = useRef<{
     active: boolean;
@@ -63,7 +75,6 @@ export function BottomSheet({
 
   useEffect(() => {
     if (!open) {
-      setDragY(0);
       setIsDragging(false);
       return;
     }
@@ -128,7 +139,7 @@ export function BottomSheet({
     if (effectiveDelta > 0) {
       preventDefault();
     }
-    setDragY(effectiveDelta);
+    applyDrag(effectiveDelta);
   };
 
   const endTouch = () => {
@@ -147,30 +158,30 @@ export function BottomSheet({
       wasDragging &&
       (deltaY >= DISMISS_DISTANCE_PX || (velocity >= DISMISS_VELOCITY_PX_MS && deltaY >= 35))
     ) {
-      setDragY(0);
+      applyDrag(0);
       onClose();
       return;
     }
 
-    setDragY(0);
+    applyDrag(0);
   };
-
-  const backdropOpacity = Math.max(0.25, 0.75 * (1 - dragY / 380));
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center backdrop-blur-xs transition-colors"
-      style={{ backgroundColor: `rgba(0, 0, 0, ${backdropOpacity})` }}
+      ref={backdropRef}
+      className="fixed inset-0 z-50 flex items-end justify-center backdrop-blur-xs"
+      style={{ backgroundColor: 'rgba(0, 0, 0, 0.75)' }}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
+      aria-labelledby={title ? titleId : undefined}
+      aria-label={title ? undefined : 'Dialog'}
     >
       <div
         ref={sheetRef}
         className={`w-full max-w-lg rounded-t-2xl border-t border-white/[0.1] bg-[#121217] flex flex-col ${maxHeightClass} pb-safe shadow-2xl ${
-          isDragging ? '' : 'transition-transform duration-200 ease-out'
+          isDragging ? '' : 'transition-transform duration-200 ease-out motion-reduce:transition-none'
         }`}
-        style={{ transform: dragY > 0 ? `translateY(${dragY}px)` : undefined }}
         onClick={(e) => e.stopPropagation()}
         onTouchStart={(e) => {
           if (e.touches.length !== 1) return;
@@ -227,7 +238,11 @@ export function BottomSheet({
           {(title || headerRight) && (
             <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-4 py-2.5">
               <div className="min-w-0">
-                {title && <h2 className="truncate text-base font-bold text-[#F4F4F7]">{title}</h2>}
+                {title && (
+                  <h2 id={titleId} className="truncate text-base font-bold text-[#F4F4F7]">
+                    {title}
+                  </h2>
+                )}
                 {subtitle && <p className="truncate text-xs text-[#8E8EA0]">{subtitle}</p>}
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -236,9 +251,9 @@ export function BottomSheet({
                   type="button"
                   onClick={onClose}
                   aria-label="Close"
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.06] text-[#8E8EA0] hover:bg-white/[0.12] hover:text-[#F4F4F7] cursor-pointer"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.06] text-[#8E8EA0] hover:bg-white/[0.12] hover:text-[#F4F4F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6] cursor-pointer"
                 >
-                  <X className="h-4 w-4" />
+                  <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
             </div>

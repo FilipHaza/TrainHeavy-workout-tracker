@@ -159,11 +159,13 @@ export async function clearLocalUserData(): Promise<void> {
       db.bodyWeightEntries,
       db.settings,
       async () => {
-        await db.exercises.clear();
-        await db.templates.clear();
-        await db.workouts.clear();
-        await db.bodyWeightEntries.clear();
-        await db.settings.clear();
+        await Promise.all([
+          db.exercises.clear(),
+          db.templates.clear(),
+          db.workouts.clear(),
+          db.bodyWeightEntries.clear(),
+          db.settings.clear(),
+        ]);
       },
     );
     resetSeedCache();
@@ -284,90 +286,89 @@ export async function syncWithFirestore(
     };
     const pushSettings = state.dirty.settings;
 
-    if (pushedCollections.exercises.size > 0) {
-      const items = await db.exercises.bulkGet(Array.from(pushedCollections.exercises));
-      for (const item of items) {
-        if (!item || !shouldSyncExercise(item)) continue;
-        ops.push({
-          pathSegments: ['users', uid, 'exercises', item.id],
-          payload: {
-            schemaVersion: SYNC_SCHEMA_VERSION,
-            data: stripUndefined(item),
-            updatedAt: item.updatedAt,
-          },
-        });
-      }
+    const [exItems, tplItems, wItems, bwItems, localSettings] = await Promise.all([
+      pushedCollections.exercises.size > 0
+        ? db.exercises.bulkGet(Array.from(pushedCollections.exercises))
+        : Promise.resolve([]),
+      pushedCollections.templates.size > 0
+        ? db.templates.bulkGet(Array.from(pushedCollections.templates))
+        : Promise.resolve([]),
+      pushedCollections.workouts.size > 0
+        ? db.workouts.bulkGet(Array.from(pushedCollections.workouts))
+        : Promise.resolve([]),
+      pushedCollections.bodyWeightEntries.size > 0
+        ? db.bodyWeightEntries.bulkGet(Array.from(pushedCollections.bodyWeightEntries))
+        : Promise.resolve([]),
+      pushSettings ? db.settings.get('app') : Promise.resolve(undefined),
+    ]);
+
+    for (const item of exItems) {
+      if (!item || !shouldSyncExercise(item)) continue;
+      ops.push({
+        pathSegments: ['users', uid, 'exercises', item.id],
+        payload: {
+          schemaVersion: SYNC_SCHEMA_VERSION,
+          data: stripUndefined(item),
+          updatedAt: item.updatedAt,
+        },
+      });
     }
 
-    if (pushedCollections.templates.size > 0) {
-      const items = await db.templates.bulkGet(Array.from(pushedCollections.templates));
-      for (const item of items) {
-        if (!item) continue;
-        ops.push({
-          pathSegments: ['users', uid, 'templates', item.id],
-          payload: {
-            schemaVersion: SYNC_SCHEMA_VERSION,
-            data: stripUndefined(item),
-            updatedAt: item.updatedAt,
-          },
-        });
-      }
+    for (const item of tplItems) {
+      if (!item) continue;
+      ops.push({
+        pathSegments: ['users', uid, 'templates', item.id],
+        payload: {
+          schemaVersion: SYNC_SCHEMA_VERSION,
+          data: stripUndefined(item),
+          updatedAt: item.updatedAt,
+        },
+      });
     }
 
-    if (pushedCollections.workouts.size > 0) {
-      const items = await db.workouts.bulkGet(Array.from(pushedCollections.workouts));
-      for (const item of items) {
-        if (!item || !shouldSyncWorkout(item)) continue;
-        ops.push({
-          pathSegments: ['users', uid, 'workouts', item.id],
-          payload: {
-            schemaVersion: SYNC_SCHEMA_VERSION,
-            data: stripUndefined(item),
-            updatedAt: item.updatedAt,
-          },
-        });
-      }
+    for (const item of wItems) {
+      if (!item || !shouldSyncWorkout(item)) continue;
+      ops.push({
+        pathSegments: ['users', uid, 'workouts', item.id],
+        payload: {
+          schemaVersion: SYNC_SCHEMA_VERSION,
+          data: stripUndefined(item),
+          updatedAt: item.updatedAt,
+        },
+      });
     }
 
-    if (pushedCollections.bodyWeightEntries.size > 0) {
-      const items = await db.bodyWeightEntries.bulkGet(
-        Array.from(pushedCollections.bodyWeightEntries),
-      );
-      for (const item of items) {
-        if (!item) continue;
-        ops.push({
-          pathSegments: ['users', uid, 'bodyWeightEntries', item.id],
-          payload: {
-            schemaVersion: SYNC_SCHEMA_VERSION,
-            data: stripUndefined(item),
-            updatedAt: item.updatedAt,
-          },
-        });
-      }
+    for (const item of bwItems) {
+      if (!item) continue;
+      ops.push({
+        pathSegments: ['users', uid, 'bodyWeightEntries', item.id],
+        payload: {
+          schemaVersion: SYNC_SCHEMA_VERSION,
+          data: stripUndefined(item),
+          updatedAt: item.updatedAt,
+        },
+      });
     }
 
-    if (pushSettings) {
-      const localSettings = await db.settings.get('app');
-      if (localSettings) {
-        ops.push({
-          pathSegments: ['users', uid, 'meta', 'settings'],
-          payload: {
-            schemaVersion: SYNC_SCHEMA_VERSION,
-            data: stripUndefined({
-              effortScale: localSettings.effortScale,
-              defaultRestSec: localSettings.defaultRestSec,
-              autoStartRestTimer: localSettings.autoStartRestTimer,
-              wakeLockDuringRest: localSettings.wakeLockDuringRest,
-              timerSoundEnabled: localSettings.timerSoundEnabled,
-              profileName: localSettings.profileName ?? '',
-              heightCm: localSettings.heightCm ?? null,
-              targetWeightKg: localSettings.targetWeightKg ?? null,
-              updatedAt: localSettings.updatedAt,
-            }),
+    if (localSettings) {
+      ops.push({
+        pathSegments: ['users', uid, 'meta', 'settings'],
+        payload: {
+          schemaVersion: SYNC_SCHEMA_VERSION,
+          data: stripUndefined({
+            effortScale: localSettings.effortScale,
+            defaultRestSec: localSettings.defaultRestSec,
+            autoStartRestTimer: localSettings.autoStartRestTimer,
+            wakeLockDuringRest: localSettings.wakeLockDuringRest,
+            timerSoundEnabled: localSettings.timerSoundEnabled,
+            profileName: localSettings.profileName ?? '',
+            heightCm: localSettings.heightCm ?? null,
+            targetWeightKg: localSettings.targetWeightKg ?? null,
             updatedAt: localSettings.updatedAt,
-          },
-        });
-      }
+          }),
+          updatedAt: localSettings.updatedAt,
+        },
+      });
     }
 
     await commitBatchedWrites(firestore, ops);

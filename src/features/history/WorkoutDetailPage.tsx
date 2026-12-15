@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowLeft, BookmarkPlus, Check, Pencil, Trash2, Trophy, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -13,12 +13,13 @@ import { db } from '../../data/db';
 import { settingsRepo } from '../../data/repositories/settingsRepo';
 import { templateRepo } from '../../data/repositories/templateRepo';
 import { workoutRepo, workoutToTemplateExercises } from '../../data/repositories/workoutRepo';
+import { formatFullDateTime } from '../../domain/dates';
 import { formatEffortValue } from '../../domain/effort';
 import { calculateWorkoutTotalVolume, formatSetSummary as formatWorkoutSetSummary } from '../../domain/metrics';
 import { computeWorkoutMuscles } from '../../domain/muscles';
 import { formatDecimal, formatDuration } from '../../domain/numbers';
 import { getSetDisplayLabel } from '../../domain/previousPairing';
-import type { Workout } from '../../domain/types';
+import type { Workout, WorkoutSet } from '../../domain/types';
 import { computeSupersetMeta } from '../../lib/supersets';
 import { useAppUiStore } from '../../stores/useAppUiStore';
 
@@ -45,27 +46,57 @@ export function WorkoutDetailPage() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (workout && !editing) {
-      setDraft(structuredClone(workout));
-    }
-  }, [workout, editing]);
+    if (!editing) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [editing]);
+
+  const activeData = editing && draft ? draft : workout;
 
   const muscleBreakdown = useMemo(() => {
     if (!workout || !exercisesMap) return null;
     return computeWorkoutMuscles(workout, exercisesMap);
   }, [workout, exercisesMap]);
 
-  if (!workout) {
+  const supersetMeta = useMemo(
+    () => (activeData ? computeSupersetMeta(activeData.exercises) : new Map()),
+    [activeData],
+  );
+  const totalVolume = useMemo(
+    () => (activeData ? calculateWorkoutTotalVolume(activeData) : 0),
+    [activeData],
+  );
+
+  const updateDraftSet = (exIdx: number, sIdx: number, patch: Partial<WorkoutSet>) => {
+    setDraft((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        exercises: prev.exercises.map((item, i) =>
+          i === exIdx
+            ? {
+                ...item,
+                sets: item.sets.map((setItem, j) => (j === sIdx ? { ...setItem, ...patch } : setItem)),
+              }
+            : item,
+        ),
+      };
+    });
+  };
+
+  if (!workout || !activeData) {
     return (
       <div className="space-y-4">
-        <button
-          type="button"
-          onClick={() => navigate('/history')}
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#8E8EA0] hover:text-[#F4F4F7] cursor-pointer"
+        <Link
+          to="/history"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#8E8EA0] hover:text-[#F4F4F7]"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Back to History
-        </button>
+        </Link>
         <div className="rounded-2xl border border-white/[0.08] bg-[#121217] p-6 text-center text-sm text-[#8E8EA0]">
           Workout not found.
         </div>
@@ -73,10 +104,7 @@ export function WorkoutDetailPage() {
     );
   }
 
-  const activeData = editing && draft ? draft : workout;
   const effortScale = settings?.effortScale ?? 'rpe';
-  const supersetMeta = computeSupersetMeta(activeData.exercises);
-  const totalVolume = calculateWorkoutTotalVolume(activeData);
 
   const handleSaveEdit = async () => {
     if (!draft) return;
@@ -96,7 +124,7 @@ export function WorkoutDetailPage() {
       notes: workout.notes,
       exercises: workoutToTemplateExercises(workout),
     });
-    pushToast(`Saved "${workout.name}" as template`, 'success');
+    pushToast(`Saved “${workout.name}” as template`, 'success');
   };
 
   const handleDelete = async () => {
@@ -116,19 +144,18 @@ export function WorkoutDetailPage() {
     <div className="space-y-5">
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => navigate('/history')}
-          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#121217] px-3 text-xs font-semibold text-[#C4C4D0] border border-white/[0.08] cursor-pointer"
+        <Link
+          to="/history"
+          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#121217] px-3 text-xs font-semibold text-[#C4C4D0] border border-white/[0.08] hover:bg-[#1B1B24] hover:text-[#F4F4F7]"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           History
-        </button>
+        </Link>
 
         {!editing ? (
           <div className="flex items-center gap-2">
             <Button size="sm" variant="secondary" onClick={handleSaveAsTemplate}>
-              <BookmarkPlus className="h-3.5 w-3.5" />
+              <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
               Save Template
             </Button>
             <Button
@@ -139,19 +166,19 @@ export function WorkoutDetailPage() {
                 setEditing(true);
               }}
             >
-              <Pencil className="h-3.5 w-3.5" />
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
               Edit
             </Button>
           </div>
         ) : (
           <div className="flex items-center gap-2">
             <Button size="sm" variant="secondary" onClick={() => setEditing(false)}>
-              <X className="h-3.5 w-3.5" />
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
               Cancel
             </Button>
             <Button size="sm" variant="success" onClick={handleSaveEdit} disabled={saving}>
-              <Check className="h-3.5 w-3.5" />
-              Save
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              {saving ? 'Saving…' : 'Save'}
             </Button>
           </div>
         )}
@@ -163,31 +190,29 @@ export function WorkoutDetailPage() {
           <>
             <input
               type="text"
+              name="workoutName"
+              autoComplete="off"
+              aria-label="Workout name"
               value={draft.name}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              className="w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] px-3 py-2 text-lg font-bold text-[#F4F4F7] focus:border-[#3B82F6] focus:outline-none"
+              className="w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] px-3 py-2 text-lg font-bold text-[#F4F4F7] focus:border-[#3B82F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
             />
             <textarea
+              name="workoutNotes"
+              autoComplete="off"
+              aria-label="Workout notes"
               value={draft.notes}
               onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
               rows={2}
-              placeholder="Workout notes..."
-              className="w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] p-2.5 text-xs text-[#F4F4F7] focus:border-[#3B82F6] focus:outline-none"
+              placeholder="Workout notes…"
+              className="w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] p-2.5 text-xs text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
             />
           </>
         ) : (
           <>
-            <h1 className="text-xl font-extrabold text-[#F4F4F7]">{workout.name}</h1>
+            <h1 className="text-balance break-words text-xl font-extrabold text-[#F4F4F7]">{workout.name}</h1>
             <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums text-[#8E8EA0]">
-              <span>
-                {new Date(workout.startedAt).toLocaleString('en-US', {
-                  weekday: 'short',
-                  month: 'short',
-                  day: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </span>
+              <span>{formatFullDateTime(workout.startedAt)}</span>
               <span>·</span>
               <span>{formatDuration(workout.durationSec)}</span>
               {totalVolume > 0 && (
@@ -248,13 +273,12 @@ export function WorkoutDetailPage() {
                       {ss.groupLabel}
                     </span>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/exercises/${ex.exerciseId}`)}
-                    className="truncate text-left text-base font-bold text-[#60A5FA] hover:underline cursor-pointer"
+                  <Link
+                    to={`/exercises/${ex.exerciseId}`}
+                    className="truncate text-left text-base font-bold text-[#60A5FA] hover:underline"
                   >
                     {ex.exerciseNameSnapshot}
-                  </button>
+                  </Link>
                   {ex.isUnilateral && <Badge tone="cyan">R/L</Badge>}
                 </div>
               </div>
@@ -308,20 +332,6 @@ export function WorkoutDetailPage() {
                   }
 
                   // Edit mode
-                  const updateSetField = (patch: Partial<typeof s>) => {
-                    const nextEx = draft.exercises.map((item, i) =>
-                      i === exIdx
-                        ? {
-                            ...item,
-                            sets: item.sets.map((setItem, j) =>
-                              j === sIdx ? { ...setItem, ...patch } : setItem,
-                            ),
-                          }
-                        : item,
-                    );
-                    setDraft({ ...draft, exercises: nextEx });
-                  };
-
                   const effortDisplay = s.rpe !== null ? formatEffortValue(s.rpe, effortScale) : '';
 
                   return (
@@ -340,6 +350,7 @@ export function WorkoutDetailPage() {
                         <NumericInput
                           mode="decimal"
                           value={s.weightKg}
+                          ariaLabel={`Set ${label} weight`}
                           prefix={
                             tt === 'assisted_bodyweight'
                               ? '-'
@@ -347,7 +358,7 @@ export function WorkoutDetailPage() {
                                 ? '+'
                                 : undefined
                           }
-                          onCommit={(val) => updateSetField({ weightKg: val })}
+                          onCommit={(val) => updateDraftSet(exIdx, sIdx, { weightKg: val })}
                           className="flex-1"
                         />
                       )}
@@ -355,7 +366,8 @@ export function WorkoutDetailPage() {
                         <NumericInput
                           mode="integer"
                           value={s.reps}
-                          onCommit={(val) => updateSetField({ reps: val })}
+                          ariaLabel={`Set ${label} reps`}
+                          onCommit={(val) => updateDraftSet(exIdx, sIdx, { reps: val })}
                           className="flex-1"
                         />
                       )}
@@ -363,7 +375,7 @@ export function WorkoutDetailPage() {
                         <DurationInput
                           value={s.durationSec}
                           ariaLabel="Set duration"
-                          onCommit={(val) => updateSetField({ durationSec: val })}
+                          onCommit={(val) => updateDraftSet(exIdx, sIdx, { durationSec: val })}
                           className="flex-1"
                         />
                       )}
@@ -371,7 +383,7 @@ export function WorkoutDetailPage() {
                         type="button"
                         onClick={() => setEffortTarget({ exIdx, sIdx })}
                         aria-label={`Edit set ${label} ${effortScale.toUpperCase()}`}
-                        className={`flex h-10 w-14 shrink-0 items-center justify-center rounded-lg border text-xs font-bold tabular-nums cursor-pointer ${
+                        className={`flex h-10 w-14 shrink-0 items-center justify-center rounded-lg border text-xs font-bold tabular-nums hover:border-white/25 cursor-pointer ${
                           effortDisplay
                             ? 'border-white/[0.12] bg-[#121217] text-[#F4F4F7]'
                             : 'border-white/[0.06] bg-[#121217]/80 text-[#555568]'
@@ -391,7 +403,7 @@ export function WorkoutDetailPage() {
       {!editing && (
         <div className="pt-2">
           <Button variant="danger" className="w-full" onClick={() => setDeleteOpen(true)}>
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
             Delete Workout
           </Button>
         </div>
@@ -408,18 +420,7 @@ export function WorkoutDetailPage() {
             effortTarget.sIdx,
           )}
           onSelect={(nextRpe) => {
-            const { exIdx, sIdx } = effortTarget;
-            const nextEx = draft.exercises.map((item, i) =>
-              i === exIdx
-                ? {
-                    ...item,
-                    sets: item.sets.map((setItem, j) =>
-                      j === sIdx ? { ...setItem, rpe: nextRpe } : setItem,
-                    ),
-                  }
-                : item,
-            );
-            setDraft({ ...draft, exercises: nextEx });
+            updateDraftSet(effortTarget.exIdx, effortTarget.sIdx, { rpe: nextRpe });
           }}
         />
       )}

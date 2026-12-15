@@ -8,6 +8,7 @@ import { formatDecimal } from '../../domain/numbers';
 import { didBeatPreviousSet, formatPreviousSetText } from '../../domain/previousPairing';
 import { evaluateSetPRsAgainstBaseline, type ExerciseBaseline } from '../../domain/prEngine';
 import type { EffortScale, SetType, TrackingType, WorkoutSet } from '../../domain/types';
+import { getTrackingColumns } from './trackingLayout';
 
 interface SetRowProps {
   set: WorkoutSet;
@@ -52,19 +53,10 @@ export function SetRow({
   const [typeMenuOpen, setTypeMenuOpen] = useState(false);
   const [effortPickerOpen, setEffortPickerOpen] = useState(false);
 
-  const hasWeightCol =
-    trackingType === 'weight_reps' ||
-    trackingType === 'weighted_bodyweight' ||
-    trackingType === 'assisted_bodyweight' ||
-    trackingType === 'weighted_duration';
-
-  const hasRepsCol =
-    trackingType === 'weight_reps' ||
-    trackingType === 'bodyweight_reps' ||
-    trackingType === 'weighted_bodyweight' ||
-    trackingType === 'assisted_bodyweight';
-
-  const hasDurationCol = trackingType === 'duration' || trackingType === 'weighted_duration';
+  const { hasWeightCol, hasRepsCol, hasDurationCol, gridTemplateColumns } = getTrackingColumns(
+    trackingType,
+    isUnilateral,
+  );
 
   const prevText = formatPreviousSetText(previousSet, trackingType, effortScale);
 
@@ -93,29 +85,9 @@ export function SetRow({
     });
   };
 
+  // Auto-fill from the previous session happens in the parent's single completion handler.
   const handleCheckTap = () => {
-    const nextCompleted = !set.completed;
-    if (nextCompleted) {
-      const defaultRpe = set.setType === 'warmup' ? WARMUP_DEFAULT_RPE : null;
-      if (previousSet || (set.setType === 'warmup' && set.rpe === null)) {
-        const filled: WorkoutSet = {
-          ...set,
-          weightKg: hasWeightCol ? (set.weightKg ?? previousSet?.weightKg ?? null) : set.weightKg,
-          reps: hasRepsCol ? (set.reps ?? previousSet?.reps ?? null) : set.reps,
-          durationSec: hasDurationCol
-            ? (set.durationSec ?? previousSet?.durationSec ?? null)
-            : set.durationSec,
-          rpe: set.rpe ?? previousSet?.rpe ?? defaultRpe,
-          completed: true,
-          completedAt: new Date().toISOString(),
-        };
-        onChange(filled);
-        onToggleComplete(true);
-        return;
-      }
-    }
-
-    onToggleComplete(nextCompleted);
+    onToggleComplete(!set.completed);
   };
 
   // Live PR check without mutating priorBaseline
@@ -133,7 +105,6 @@ export function SetRow({
         : SET_TYPE_STYLES[set.setType];
 
   const isDropset = set.setType === 'dropset';
-  const badgeColWidth = isUnilateral ? '36px' : '30px';
 
   return (
     <div
@@ -149,27 +120,21 @@ export function SetRow({
               ? 'bg-[#38BDF8]/[0.05]'
               : 'bg-transparent'
         }`}
-        style={{
-          gridTemplateColumns:
-            hasWeightCol && hasRepsCol
-              ? `${badgeColWidth} minmax(0,1fr) 58px 48px 40px 44px`
-              : hasWeightCol && hasDurationCol
-                ? `${badgeColWidth} minmax(0,1fr) 52px 78px 38px 44px`
-                : hasDurationCol
-                  ? `${badgeColWidth} minmax(0,1fr) 80px 42px 44px`
-                  : `${badgeColWidth} minmax(0,1fr) 62px 44px 44px`,
-        }}
+        style={{ gridTemplateColumns }}
       >
         {/* Set type badge */}
         <button
           type="button"
           onClick={() => setTypeMenuOpen((v) => !v)}
+          aria-expanded={typeMenuOpen}
           aria-label={`Set ${displayLabel} options`}
           className={`flex h-9 ${
             isUnilateral ? 'w-[36px]' : 'w-[30px]'
-          } items-center justify-center gap-0.5 rounded-lg border text-xs font-bold tabular-nums cursor-pointer ${setBadgeStyle}`}
+          } items-center justify-center gap-0.5 rounded-lg border text-xs font-bold tabular-nums hover:border-white/25 cursor-pointer ${setBadgeStyle}`}
         >
-          {isDropset && !isUnilateral && <CornerDownRight className="h-2.5 w-2.5 shrink-0 opacity-80" />}
+          {isDropset && !isUnilateral && (
+            <CornerDownRight className="h-2.5 w-2.5 shrink-0 opacity-80" aria-hidden="true" />
+          )}
           <span>{displayLabel}</span>
         </button>
 
@@ -178,6 +143,7 @@ export function SetRow({
           type="button"
           onClick={handleCopyPrevious}
           disabled={!previousSet}
+          aria-label={previousSet ? `Copy previous set: ${prevText}` : undefined}
           title={previousSet ? 'Tap to copy previous values' : undefined}
           className={`flex min-h-[36px] flex-col items-start justify-center rounded-lg px-1 text-left leading-tight tabular-nums ${
             previousSet
@@ -190,12 +156,13 @@ export function SetRow({
             <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold">
               {livePRFlags.length > 0 ? (
                 <span className="inline-flex items-center gap-0.5 text-[#F59E0B]">
-                  <Trophy className="h-2.5 w-2.5" />
+                  <Trophy className="h-2.5 w-2.5" aria-hidden="true" />
                   PR
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-0.5 text-[#10B981]">
-                  <TrendingUp className="h-2.5 w-2.5" />
+                  <TrendingUp className="h-2.5 w-2.5" aria-hidden="true" />
+                  <span className="sr-only">Beat previous</span>
                 </span>
               )}
             </span>
@@ -262,13 +229,13 @@ export function SetRow({
           type="button"
           onClick={handleCheckTap}
           aria-label={set.completed ? `Uncheck set ${displayLabel}` : `Complete set ${displayLabel}`}
-          className={`flex h-11 w-11 items-center justify-center rounded-xl border transition-all cursor-pointer ${
+          className={`flex h-11 w-11 items-center justify-center rounded-xl border transition-colors cursor-pointer ${
             set.completed
               ? 'border-[#10B981] bg-[#10B981] text-[#052E1C] shadow-xs'
               : 'border-white/[0.1] bg-[#1B1B24] text-[#8E8EA0] hover:border-white/25 hover:text-[#F4F4F7]'
           }`}
         >
-          <Check className="h-5 w-5 stroke-[2.75]" />
+          <Check className="h-5 w-5 stroke-[2.75]" aria-hidden="true" />
         </button>
       </div>
 
@@ -282,7 +249,7 @@ export function SetRow({
                 onChange({ ...set, setType: 'warmup', rpe: WARMUP_DEFAULT_RPE });
                 setTypeMenuOpen(false);
               }}
-              className={`rounded-lg px-2 py-1 text-[11px] font-semibold cursor-pointer text-[#FBBF24] ${
+              className={`rounded-lg px-2 py-1 text-[11px] font-semibold cursor-pointer text-[#FBBF24] hover:bg-white/[0.06] ${
                 set.setType === 'warmup' ? 'bg-[#3B82F6]/20 ring-1 ring-[#3B82F6]' : 'bg-[#121217]'
               }`}
             >
@@ -295,7 +262,7 @@ export function SetRow({
                 onChange({ ...set, setType: 'working' });
                 setTypeMenuOpen(false);
               }}
-              className={`rounded-lg px-2 py-1 text-[11px] font-semibold cursor-pointer text-[#F4F4F7] ${
+              className={`rounded-lg px-2 py-1 text-[11px] font-semibold cursor-pointer text-[#F4F4F7] hover:bg-white/[0.06] ${
                 set.setType === 'working' ? 'bg-[#3B82F6]/20 ring-1 ring-[#3B82F6]' : 'bg-[#121217]'
               }`}
             >
@@ -310,7 +277,7 @@ export function SetRow({
               }}
               className="inline-flex items-center gap-1 rounded-lg bg-[#38BDF8]/15 px-2 py-1 text-[11px] font-semibold text-[#38BDF8] hover:bg-[#38BDF8]/25 cursor-pointer"
             >
-              <Plus className="h-3 w-3" />
+              <Plus className="h-3 w-3" aria-hidden="true" />
               Dropset (D)
             </button>
           </div>
@@ -323,9 +290,9 @@ export function SetRow({
                 onDelete();
               }}
               aria-label={deleteLabel ?? 'Delete set'}
-              className="flex h-8 items-center gap-1 rounded-lg bg-[#EF4444]/15 px-2.5 text-[11px] font-semibold text-[#F87171] cursor-pointer"
+              className="flex h-8 items-center gap-1 rounded-lg bg-[#EF4444]/15 px-2.5 text-[11px] font-semibold text-[#F87171] hover:bg-[#EF4444]/25 cursor-pointer"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               {deleteLabel ?? 'Remove'}
             </button>
           )}
@@ -333,14 +300,16 @@ export function SetRow({
       )}
 
       {/* Effort Picker Modal */}
-      <EffortPickerSheet
-        open={effortPickerOpen}
-        onClose={() => setEffortPickerOpen(false)}
-        effortScale={effortScale}
-        valueRpe={set.rpe}
-        setLabel={displayLabel}
-        onSelect={(nextRpe) => onChange({ ...set, rpe: nextRpe })}
-      />
+      {effortPickerOpen && (
+        <EffortPickerSheet
+          open
+          onClose={() => setEffortPickerOpen(false)}
+          effortScale={effortScale}
+          valueRpe={set.rpe}
+          setLabel={displayLabel}
+          onSelect={(nextRpe) => onChange({ ...set, rpe: nextRpe })}
+        />
+      )}
     </div>
   );
 }

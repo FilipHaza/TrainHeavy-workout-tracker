@@ -44,11 +44,11 @@ export function getWeekDays(weekOffset = 0, now = new Date()): WeekDayInfo[] {
   });
 }
 
+const EN_US_SHORT_DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+
 export function formatWeekRangeLabel(days: WeekDayInfo[]): string {
   if (days.length === 0) return '';
   const start = days[0].date;
   const end = days[days.length - 1].date;
-  const fmt = (d: Date) =>
-    d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  return `${fmt(start)} – ${fmt(end)}`;
+  return `${EN_US_SHORT_DATE.format(start)} – ${EN_US_SHORT_DATE.format(end)}`;
 }

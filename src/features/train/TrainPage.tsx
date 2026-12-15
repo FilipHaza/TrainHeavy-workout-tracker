@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Copy, MoreVertical, Pencil, Play, Plus, Trash2, Zap } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -9,6 +9,7 @@ import { db } from '../../data/db';
 import { templateRepo } from '../../data/repositories/templateRepo';
 import { workoutRepo } from '../../data/repositories/workoutRepo';
 import { computeTemplateMuscles } from '../../domain/muscles';
+import { formatShortDate } from '../../domain/dates';
 import { MUSCLE_LABELS, type Template } from '../../domain/types';
 import { useAppUiStore } from '../../stores/useAppUiStore';
 import { TemplateEditorSheet } from '../templates/TemplateEditorSheet';
@@ -36,6 +37,15 @@ export function TrainPage() {
     return new Map(all.map((e) => [e.id, e]));
   }, []);
 
+  const templateMusclesById = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof computeTemplateMuscles>>();
+    if (!templates || !exercisesMap) return map;
+    for (const tpl of templates) {
+      map.set(tpl.id, computeTemplateMuscles(tpl, exercisesMap));
+    }
+    return map;
+  }, [templates, exercisesMap]);
+
   const handleStartEmpty = async () => {
     if (activeWorkout) {
       setWorkoutMinimized(false);
@@ -58,13 +68,13 @@ export function TrainPage() {
   const handleDuplicate = async (tpl: Template) => {
     setMenuTemplateId(null);
     await templateRepo.duplicate(tpl.id);
-    pushToast(`Duplicated "${tpl.name}"`, 'success');
+    pushToast(`Duplicated “${tpl.name}”`, 'success');
   };
 
   const handleDeleteConfirmed = async () => {
     if (!deletingTemplate) return;
     await templateRepo.softDelete(deletingTemplate.id);
-    pushToast(`Deleted "${deletingTemplate.name}"`, 'info');
+    pushToast(`Deleted “${deletingTemplate.name}”`, 'info');
     setDeletingTemplate(null);
   };
 
@@ -72,7 +82,9 @@ export function TrainPage() {
     <div className="space-y-6">
       <header className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-extrabold tracking-tight text-[#F4F4F7]">TrainHeavy</h1>
+          <h1 translate="no" className="text-balance text-xl font-extrabold tracking-tight text-[#F4F4F7]">
+            TrainHeavy
+          </h1>
           <p className="text-xs text-[#8E8EA0]">Strength & calisthenics training log</p>
         </div>
       </header>
@@ -80,7 +92,7 @@ export function TrainPage() {
       <section>
         <Button size="lg" className="w-full justify-between px-5" onClick={handleStartEmpty}>
           <span className="flex items-center gap-2.5">
-            <Zap className="h-5 w-5" />
+            <Zap className="h-5 w-5" aria-hidden="true" />
             {activeWorkout ? 'Resume Active Workout' : 'Start Empty Workout'}
           </span>
           <span className="rounded-lg bg-white/15 px-2 py-0.5 text-xs font-bold">
@@ -102,14 +114,14 @@ export function TrainPage() {
               setEditorOpen(true);
             }}
           >
-            <Plus className="h-4 w-4 text-[#3B82F6]" />
+            <Plus className="h-4 w-4 text-[#3B82F6]" aria-hidden="true" />
             Template
           </Button>
         </div>
 
         {templates && templates.length === 0 ? (
           <EmptyState
-            icon={<Plus className="h-5 w-5" />}
+            icon={<Plus className="h-5 w-5" aria-hidden="true" />}
             title="No templates yet"
             description="Create reusable routines like Push / Pull / Legs or save any finished workout as a template."
             action={
@@ -120,7 +132,7 @@ export function TrainPage() {
                   setEditorOpen(true);
                 }}
               >
-                <Plus className="h-4 w-4" />
+                <Plus className="h-4 w-4" aria-hidden="true" />
                 New Template
               </Button>
             }
@@ -137,12 +149,12 @@ export function TrainPage() {
                 isUnilateral: Boolean(item.isUnilateral),
               }));
               const extraCount = Math.max(0, tpl.exercises.length - 4);
-              const tplMuscles = exercisesMap ? computeTemplateMuscles(tpl, exercisesMap) : null;
+              const tplMuscles = templateMusclesById.get(tpl.id) ?? null;
 
               return (
                 <div
                   key={tpl.id}
-                  className="relative rounded-2xl border border-white/[0.08] bg-[#121217] p-4 transition-colors"
+                  className="relative rounded-2xl border border-white/[0.08] bg-[#121217] p-4"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -151,11 +163,7 @@ export function TrainPage() {
                         {tpl.exercises.length} exercise{tpl.exercises.length === 1 ? '' : 's'}
                         {tpl.lastUsedAt && (
                           <>
-                            {' · '}Last:{' '}
-                            {new Date(tpl.lastUsedAt).toLocaleDateString('en-US', {
-                              month: 'short',
-                              day: 'numeric',
-                            })}
+                            {' · '}Last: {formatShortDate(tpl.lastUsedAt)}
                           </>
                         )}
                       </p>
@@ -164,14 +172,15 @@ export function TrainPage() {
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
+                        aria-expanded={isMenuOpen}
                         aria-label={`Template options for ${tpl.name}`}
                         onClick={() => setMenuTemplateId(isMenuOpen ? null : tpl.id)}
                         className="flex h-9 w-9 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-white/[0.07] hover:text-[#F4F4F7] cursor-pointer"
                       >
-                        <MoreVertical className="h-4 w-4" />
+                        <MoreVertical className="h-4 w-4" aria-hidden="true" />
                       </button>
                       <Button size="sm" onClick={() => handleStartTemplate(tpl.id)}>
-                        <Play className="h-3.5 w-3.5 fill-current" />
+                        <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                         Start
                       </Button>
                     </div>
@@ -189,7 +198,7 @@ export function TrainPage() {
                           setEditorOpen(true);
                         }}
                       >
-                        <Pencil className="h-3.5 w-3.5" />
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                         Edit
                       </Button>
                       <Button
@@ -198,18 +207,19 @@ export function TrainPage() {
                         className="flex-1"
                         onClick={() => handleDuplicate(tpl)}
                       >
-                        <Copy className="h-3.5 w-3.5" />
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                         Duplicate
                       </Button>
                       <Button
                         size="sm"
                         variant="danger"
+                        aria-label={`Delete ${tpl.name}`}
                         onClick={() => {
                           setMenuTemplateId(null);
                           setDeletingTemplate(tpl);
                         }}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </Button>
                     </div>
                   )}
@@ -252,9 +262,10 @@ export function TrainPage() {
                         <button
                           type="button"
                           onClick={() => setExpandedMapId(isMapExpanded ? null : tpl.id)}
+                          aria-expanded={isMapExpanded}
                           aria-label="Toggle template muscle map"
                           title={isMapExpanded ? 'Collapse muscle map' : 'Expand muscle map'}
-                          className={`shrink-0 rounded-xl transition-all cursor-pointer ${
+                          className={`shrink-0 rounded-xl transition-opacity cursor-pointer ${
                             isMapExpanded ? 'ring-1 ring-[#3B82F6]' : 'hover:opacity-90'
                           }`}
                         >
@@ -287,16 +298,20 @@ export function TrainPage() {
         )}
       </section>
 
-      <TemplateEditorSheet
-        open={editorOpen}
-        onClose={() => setEditorOpen(false)}
-        editingTemplate={editingTemplate}
-      />
+      {editorOpen && (
+        <TemplateEditorSheet
+          key={editingTemplate?.id ?? 'new'}
+          open
+          onClose={() => setEditorOpen(false)}
+          editingTemplate={editingTemplate}
+          exercisesMap={exercisesMap}
+        />
+      )}
 
       <ConfirmDialog
         open={Boolean(deletingTemplate)}
         title="Delete Template?"
-        description={`"${deletingTemplate?.name ?? ''}" will be removed. Past workouts logged from this template stay in your History.`}
+        description={`“${deletingTemplate?.name ?? ''}” will be removed. Past workouts logged from this template stay in your History.`}
         confirmLabel="Delete"
         onConfirm={handleDeleteConfirmed}
         onCancel={() => setDeletingTemplate(null)}

@@ -13,8 +13,10 @@ import {
   Unlink,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { WARMUP_DEFAULT_RPE } from '../../domain/effort';
-import { getSetDisplayLabel, pairSetsWithPrevious } from '../../domain/previousPairing';
+import { pairSetsWithPrevious } from '../../domain/previousPairing';
 import type { ExerciseBaseline } from '../../domain/prEngine';
 import type { EffortScale, WorkoutExercise, WorkoutSet } from '../../domain/types';
 import {
@@ -28,6 +30,7 @@ import { generateId } from '../../lib/id';
 import type { SupersetMeta } from '../../lib/supersets';
 import { HoldStopwatchBar } from './HoldStopwatchBar';
 import { SetRow } from './SetRow';
+import { getTrackingColumns } from './trackingLayout';
 
 interface WorkoutExerciseCardProps {
   workoutExercise: WorkoutExercise;
@@ -69,6 +72,7 @@ export function WorkoutExerciseCard({
   onSetCompleted,
 }: WorkoutExerciseCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
   const [showNotes, setShowNotes] = useState(() => workoutExercise.notes.trim().length > 0);
 
   const isUnilateral = Boolean(workoutExercise.isUnilateral);
@@ -82,19 +86,46 @@ export function WorkoutExerciseCard({
     [isUnilateral, workoutExercise.sets],
   );
 
-  const hasWeightCol =
-    trackingType === 'weight_reps' ||
-    trackingType === 'weighted_bodyweight' ||
-    trackingType === 'assisted_bodyweight' ||
-    trackingType === 'weighted_duration';
+  const { hasWeightCol, hasRepsCol, hasDurationCol, gridTemplateColumns } = getTrackingColumns(
+    trackingType,
+    isUnilateral,
+  );
 
-  const hasRepsCol =
-    trackingType === 'weight_reps' ||
-    trackingType === 'bodyweight_reps' ||
-    trackingType === 'weighted_bodyweight' ||
-    trackingType === 'assisted_bodyweight';
+  // Single-pass display labels so SetRow rendering does not recompute unilateral groups per row.
+  const displayLabels = useMemo(() => {
+    const sets = workoutExercise.sets;
+    if (isUnilateral) {
+      const labels = new Array<string>(sets.length);
+      let workingGroupNum = 0;
+      for (const g of pairGroups) {
+        const allWarmup = g.sets.every((s) => s.setType === 'warmup');
+        const allDrop = g.sets.every((s) => s.setType === 'dropset');
+        const allFail = g.sets.every((s) => s.setType === 'failure');
+        let prefix = '';
+        if (allWarmup) prefix = 'W';
+        else if (allDrop) prefix = 'D';
+        else if (allFail) prefix = 'F';
+        else {
+          workingGroupNum += 1;
+          prefix = String(workingGroupNum);
+        }
+        for (const i of g.indices) {
+          const s = sets[i];
+          labels[i] = `${prefix}${s?.side ?? ''}`;
+        }
+      }
+      return labels;
+    }
 
-  const hasDurationCol = trackingType === 'duration' || trackingType === 'weighted_duration';
+    let workingCount = 0;
+    return sets.map((s) => {
+      if (s.setType === 'warmup') return 'W';
+      if (s.setType === 'dropset') return 'D';
+      if (s.setType === 'failure') return 'F';
+      workingCount += 1;
+      return String(workingCount);
+    });
+  }, [isUnilateral, pairGroups, workoutExercise.sets]);
 
   const weightHeader =
     trackingType === 'weighted_bodyweight' || trackingType === 'weighted_duration'
@@ -178,7 +209,24 @@ export function WorkoutExerciseCard({
           prFlags: [],
         };
 
-    const nextSets = workoutExercise.sets.map((s, i) => (i === idx ? updatedSet : s));
+    let nextSets = workoutExercise.sets.map((s, i) => (i === idx ? updatedSet : s));
+    if (
+      nextCompleted &&
+      isUnilateral &&
+      updatedSet.pairId &&
+      updatedSet.side === 'R' &&
+      updatedSet.weightKg !== null
+    ) {
+      nextSets = nextSets.map((s, i) =>
+        i !== idx &&
+        s.pairId === updatedSet.pairId &&
+        s.side === 'L' &&
+        s.weightKg === null &&
+        !s.completed
+          ? { ...s, weightKg: updatedSet.weightKg }
+          : s,
+      );
+    }
     const nextExercise = { ...workoutExercise, sets: nextSets };
     onUpdate(nextExercise);
     if (nextCompleted && (!isUnilateral || isPairCompleted(nextSets, idx))) {
@@ -251,9 +299,14 @@ export function WorkoutExerciseCard({
   };
 
   const handleAddSet = () => {
-    const lastWorking = [...workoutExercise.sets]
-      .reverse()
-      .find((s) => s.setType !== 'warmup' && s.setType !== 'dropset');
+    let lastWorking: WorkoutSet | undefined;
+    for (let i = workoutExercise.sets.length - 1; i >= 0; i -= 1) {
+      const s = workoutExercise.sets[i];
+      if (s.setType !== 'warmup' && s.setType !== 'dropset') {
+        lastWorking = s;
+        break;
+      }
+    }
     if (isUnilateral) {
       const [rightSet, leftSet] = createUnilateralPair({
         setType: 'working',
@@ -338,13 +391,18 @@ export function WorkoutExerciseCard({
                 {supersetMeta.groupLabel}
               </span>
             )}
-            <button
-              type="button"
-              onClick={() => onOpenExerciseStats(workoutExercise.exerciseId)}
-              className="truncate text-left text-base font-bold text-[#60A5FA] hover:text-[#93C5FD] cursor-pointer"
+            <Link
+              to={`/exercises/${workoutExercise.exerciseId}`}
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                  e.preventDefault();
+                  onOpenExerciseStats(workoutExercise.exerciseId);
+                }
+              }}
+              className="truncate rounded-md text-left text-base font-bold text-[#60A5FA] hover:text-[#93C5FD]"
             >
               {workoutExercise.exerciseNameSnapshot}
-            </button>
+            </Link>
           </div>
         </div>
 
@@ -356,6 +414,7 @@ export function WorkoutExerciseCard({
           >
             <button
               type="button"
+              aria-pressed={!isUnilateral}
               onClick={() => handleToggleUnilateral(false)}
               className={`h-full rounded-md px-2 cursor-pointer transition-colors ${
                 !isUnilateral ? 'bg-[#3B82F6] text-white' : 'text-[#8E8EA0] hover:text-[#F4F4F7]'
@@ -365,6 +424,7 @@ export function WorkoutExerciseCard({
             </button>
             <button
               type="button"
+              aria-pressed={isUnilateral}
               onClick={() => handleToggleUnilateral(true)}
               className={`h-full rounded-md px-2 cursor-pointer transition-colors ${
                 isUnilateral ? 'bg-[#38BDF8]/25 text-[#38BDF8]' : 'text-[#8E8EA0] hover:text-[#F4F4F7]'
@@ -377,10 +437,11 @@ export function WorkoutExerciseCard({
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
+            aria-expanded={menuOpen}
             aria-label={`Options for ${workoutExercise.exerciseNameSnapshot}`}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-white/[0.07] hover:text-[#F4F4F7] cursor-pointer"
           >
-            <MoreHorizontal className="h-4 w-4" />
+            <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -396,7 +457,7 @@ export function WorkoutExerciseCard({
             }}
             className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[#F4F4F7] hover:bg-white/[0.06] cursor-pointer"
           >
-            <StickyNote className="h-3.5 w-3.5 text-[#8E8EA0]" />
+            <StickyNote className="h-3.5 w-3.5 text-[#8E8EA0]" aria-hidden="true" />
             {showNotes ? 'Hide Note' : 'Add Note'}
           </button>
 
@@ -406,7 +467,7 @@ export function WorkoutExerciseCard({
             disabled={previousSets.length === 0}
             className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[#F4F4F7] hover:bg-white/[0.06] disabled:opacity-40 cursor-pointer"
           >
-            <Copy className="h-3.5 w-3.5 text-[#8E8EA0]" />
+            <Copy className="h-3.5 w-3.5 text-[#8E8EA0]" aria-hidden="true" />
             Copy Previous
           </button>
 
@@ -418,7 +479,7 @@ export function WorkoutExerciseCard({
             }}
             className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[#F4F4F7] hover:bg-white/[0.06] cursor-pointer"
           >
-            <BarChart2 className="h-3.5 w-3.5 text-[#8E8EA0]" />
+            <BarChart2 className="h-3.5 w-3.5 text-[#8E8EA0]" aria-hidden="true" />
             Charts & History
           </button>
 
@@ -430,7 +491,7 @@ export function WorkoutExerciseCard({
             }}
             className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[#F4F4F7] hover:bg-white/[0.06] cursor-pointer"
           >
-            <RefreshCw className="h-3.5 w-3.5 text-[#8E8EA0]" />
+            <RefreshCw className="h-3.5 w-3.5 text-[#8E8EA0]" aria-hidden="true" />
             Replace
           </button>
 
@@ -445,12 +506,12 @@ export function WorkoutExerciseCard({
             >
               {isLinkedWithNext ? (
                 <>
-                  <Unlink className="h-3.5 w-3.5" />
+                  <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
                   Unlink Superset
                 </>
               ) : (
                 <>
-                  <Link2 className="h-3.5 w-3.5" />
+                  <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
                   Superset Next
                 </>
               )}
@@ -465,9 +526,9 @@ export function WorkoutExerciseCard({
                 setMenuOpen(false);
                 onMove(-1);
               }}
-              className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-[#121217] py-2 text-xs font-medium text-[#F4F4F7] disabled:opacity-35 cursor-pointer"
+              className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-[#121217] py-2 text-xs font-medium text-[#F4F4F7] hover:bg-white/[0.06] disabled:opacity-35 cursor-pointer"
             >
-              <ArrowUp className="h-3.5 w-3.5" />
+              <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
               Up
             </button>
             <button
@@ -477,9 +538,9 @@ export function WorkoutExerciseCard({
                 setMenuOpen(false);
                 onMove(1);
               }}
-              className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-[#121217] py-2 text-xs font-medium text-[#F4F4F7] disabled:opacity-35 cursor-pointer"
+              className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-[#121217] py-2 text-xs font-medium text-[#F4F4F7] hover:bg-white/[0.06] disabled:opacity-35 cursor-pointer"
             >
-              <ArrowDown className="h-3.5 w-3.5" />
+              <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
               Down
             </button>
           </div>
@@ -491,9 +552,9 @@ export function WorkoutExerciseCard({
                 setMenuOpen(false);
                 onOpenReorder();
               }}
-              className="col-span-2 flex items-center justify-center gap-1.5 rounded-lg bg-[#3B82F6]/15 py-2 text-xs font-semibold text-[#60A5FA] cursor-pointer"
+              className="col-span-2 flex items-center justify-center gap-1.5 rounded-lg bg-[#3B82F6]/15 py-2 text-xs font-semibold text-[#60A5FA] hover:bg-[#3B82F6]/25 cursor-pointer"
             >
-              <ArrowUpDown className="h-3.5 w-3.5" />
+              <ArrowUpDown className="h-3.5 w-3.5" aria-hidden="true" />
               Reorder All Exercises
             </button>
           )}
@@ -502,11 +563,11 @@ export function WorkoutExerciseCard({
             type="button"
             onClick={() => {
               setMenuOpen(false);
-              onRemove();
+              setConfirmRemoveOpen(true);
             }}
-            className="col-span-2 flex items-center justify-center gap-1.5 rounded-lg bg-[#EF4444]/15 py-2 text-xs font-semibold text-[#F87171] cursor-pointer"
+            className="col-span-2 flex items-center justify-center gap-1.5 rounded-lg bg-[#EF4444]/15 py-2 text-xs font-semibold text-[#F87171] hover:bg-[#EF4444]/25 cursor-pointer"
           >
-            <Trash2 className="h-3.5 w-3.5" />
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             Remove Exercise
           </button>
         </div>
@@ -517,10 +578,13 @@ export function WorkoutExerciseCard({
         <div className="mt-2.5">
           <input
             type="text"
+            name="exerciseNotes"
+            autoComplete="off"
+            aria-label={`Notes for ${workoutExercise.exerciseNameSnapshot}`}
             value={workoutExercise.notes}
             onChange={(e) => onUpdate({ ...workoutExercise, notes: e.target.value })}
-            placeholder="Exercise note (e.g. bench height, grip, tempo)..."
-            className="h-9 w-full rounded-xl border border-white/[0.06] bg-[#1B1B24]/70 px-3 text-xs text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus:outline-none"
+            placeholder="Exercise note (e.g. bench height, grip, tempo)…"
+            className="h-9 w-full rounded-xl border border-white/[0.06] bg-[#1B1B24]/70 px-3 text-xs text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
           />
         </div>
       )}
@@ -538,16 +602,7 @@ export function WorkoutExerciseCard({
       {/* Set Grid Column Headers */}
       <div
         className="mt-3 grid items-center gap-1 px-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#8E8EA0]"
-        style={{
-          gridTemplateColumns:
-            hasWeightCol && hasRepsCol
-              ? `${isUnilateral ? '36px' : '30px'} minmax(0,1fr) 58px 48px 40px 44px`
-              : hasWeightCol && hasDurationCol
-                ? `${isUnilateral ? '36px' : '30px'} minmax(0,1fr) 52px 78px 38px 44px`
-                : hasDurationCol
-                  ? `${isUnilateral ? '36px' : '30px'} minmax(0,1fr) 80px 42px 44px`
-                  : `${isUnilateral ? '36px' : '30px'} minmax(0,1fr) 62px 44px 44px`,
-        }}
+        style={{ gridTemplateColumns }}
       >
         <div className="text-center">SET</div>
         <div>PREVIOUS</div>
@@ -578,7 +633,7 @@ export function WorkoutExerciseCard({
                     <SetRow
                       key={s.id}
                       set={s}
-                      displayLabel={getSetDisplayLabel(workoutExercise.sets, idx)}
+                      displayLabel={displayLabels[idx]}
                       previousSet={pairedPrevious[idx]}
                       trackingType={trackingType}
                       effortScale={effortScale}
@@ -604,7 +659,7 @@ export function WorkoutExerciseCard({
             <SetRow
               key={s.id}
               set={s}
-              displayLabel={getSetDisplayLabel(workoutExercise.sets, idx)}
+              displayLabel={displayLabels[idx]}
               previousSet={pairedPrevious[idx]}
               trackingType={trackingType}
               effortScale={effortScale}
@@ -625,9 +680,22 @@ export function WorkoutExerciseCard({
         onClick={handleAddSet}
         className="mt-2.5 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-[#1B1B24]/80 text-xs font-semibold text-[#8E8EA0] hover:bg-[#1B1B24] hover:text-[#F4F4F7] cursor-pointer transition-colors"
       >
-        <Plus className="h-3.5 w-3.5" />
+        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
         {isUnilateral ? 'Add Pair (R + L)' : 'Add Set'}
       </button>
+
+      <ConfirmDialog
+        open={confirmRemoveOpen}
+        title="Remove Exercise?"
+        description={`${workoutExercise.exerciseNameSnapshot} and its logged sets will be removed from this workout.`}
+        confirmLabel="Remove"
+        variant="danger"
+        onCancel={() => setConfirmRemoveOpen(false)}
+        onConfirm={() => {
+          setConfirmRemoveOpen(false);
+          onRemove();
+        }}
+      />
     </div>
   );
 }

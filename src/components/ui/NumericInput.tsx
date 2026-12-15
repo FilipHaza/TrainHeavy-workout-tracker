@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { formatDecimal, parseDecimalInput, parseIntegerInput } from '../../domain/numbers';
 
 interface NumericInputProps {
@@ -34,13 +34,9 @@ export function NumericInput({
   disabled = false,
 }: NumericInputProps) {
   const [focused, setFocused] = useState(false);
-  const [raw, setRaw] = useState<string>(() => (value !== null ? formatDecimal(value) : ''));
-
-  useEffect(() => {
-    if (!focused) {
-      setRaw(value !== null ? formatDecimal(value) : '');
-    }
-  }, [value, focused]);
+  const [raw, setRaw] = useState<string>('');
+  const formattedValue = value !== null ? formatDecimal(value) : '';
+  const displayRaw = focused ? raw : formattedValue;
 
   const parseValue = (text: string): number | null => {
     if (mode === 'integer') {
@@ -104,16 +100,17 @@ export function NumericInput({
         inputMode={mode === 'decimal' ? 'decimal' : 'numeric'}
         enterKeyHint="done"
         aria-label={ariaLabel}
-        value={raw}
+        value={displayRaw}
         placeholder={placeholder}
         disabled={disabled}
         onFocus={(e) => {
+          setRaw(formattedValue);
           setFocused(true);
           e.currentTarget.select();
         }}
         onChange={handleChange}
         onBlur={handleBlur}
-        className={`h-10 w-full rounded-lg bg-[#1B1B24]/90 text-center text-[16px] font-semibold tabular-nums text-[#F4F4F7] placeholder:text-[#555568] border border-white/[0.06] focus:border-[#3B82F6] focus:bg-[#1B1B24] focus:outline-none transition-colors ${
+        className={`h-10 w-full rounded-lg bg-[#1B1B24]/90 text-center text-[16px] font-semibold tabular-nums text-[#F4F4F7] placeholder:text-[#555568] border border-white/[0.06] focus:border-[#3B82F6] focus:bg-[#1B1B24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6] transition-colors ${
           prefix ? 'pl-0.5 pr-1' : 'px-1'
         } disabled:opacity-50`}
       />

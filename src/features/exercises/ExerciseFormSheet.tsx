@@ -1,5 +1,5 @@
 import { Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { BottomSheet } from '../../components/ui/BottomSheet';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -48,38 +48,30 @@ export function ExerciseFormSheet({
   const pushToast = useAppUiStore((s) => s.pushToast);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
-  const [name, setName] = useState('');
-  const [category, setCategory] = useState<ExerciseCategory>('strength');
-  const [trackingType, setTrackingType] = useState<TrackingType>('weight_reps');
-  const [primaryMuscle, setPrimaryMuscle] = useState<MuscleGroup>('lower_chest');
-  const [secondaryMuscles, setSecondaryMuscles] = useState<MuscleGroup[]>([]);
-  const [equipment, setEquipment] = useState<Equipment>('barbell');
-  const [defaultRestSec, setDefaultRestSec] = useState<number | null>(90);
-  const [notes, setNotes] = useState('');
+  const [name, setName] = useState(editingExercise?.name ?? '');
+  const [category, setCategory] = useState<ExerciseCategory>(editingExercise?.category ?? 'strength');
+  const [trackingType, setTrackingType] = useState<TrackingType>(
+    editingExercise?.trackingType ?? 'weight_reps',
+  );
+  const [primaryMuscle, setPrimaryMuscle] = useState<MuscleGroup>(
+    editingExercise?.primaryMuscle ?? 'lower_chest',
+  );
+  const [secondaryMuscles, setSecondaryMuscles] = useState<MuscleGroup[]>(
+    editingExercise?.secondaryMuscles ?? [],
+  );
+  const [equipment, setEquipment] = useState<Equipment>(editingExercise?.equipment ?? 'barbell');
+  const [defaultRestSec, setDefaultRestSec] = useState<number | null>(
+    editingExercise ? editingExercise.defaultRestSec : 90,
+  );
+  const [notes, setNotes] = useState(editingExercise?.notes ?? '');
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    if (editingExercise) {
-      setName(editingExercise.name);
-      setCategory(editingExercise.category);
-      setTrackingType(editingExercise.trackingType);
-      setPrimaryMuscle(editingExercise.primaryMuscle);
-      setSecondaryMuscles(editingExercise.secondaryMuscles ?? []);
-      setEquipment(editingExercise.equipment);
-      setDefaultRestSec(editingExercise.defaultRestSec);
-      setNotes(editingExercise.notes);
-    } else {
-      setName('');
-      setCategory('strength');
-      setTrackingType('weight_reps');
-      setPrimaryMuscle('lower_chest');
-      setSecondaryMuscles([]);
-      setEquipment('barbell');
-      setDefaultRestSec(90);
-      setNotes('');
-    }
-  }, [open, editingExercise]);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const nameId = useId();
+  const trackingId = useId();
+  const primaryId = useId();
+  const equipmentId = useId();
+  const notesId = useId();
 
   const toggleSecondaryMuscle = (muscle: MuscleGroup) => {
     setSecondaryMuscles((prev) =>
@@ -91,7 +83,8 @@ export function ExerciseFormSheet({
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) {
-      pushToast('Please enter an exercise name.', 'warning');
+      setNameError('Enter an exercise name.');
+      nameInputRef.current?.focus();
       return;
     }
 
@@ -111,7 +104,7 @@ export function ExerciseFormSheet({
           defaultRestSec: defaultRestSec ?? 90,
           notes: notes.trim(),
         });
-        pushToast(`Updated "${trimmed}"`, 'success');
+        pushToast(`Updated “${trimmed}”`, 'success');
       } else {
         saved = await exerciseRepo.createCustom({
           name: trimmed,
@@ -123,7 +116,7 @@ export function ExerciseFormSheet({
           defaultRestSec: defaultRestSec ?? 90,
           notes: notes.trim(),
         });
-        pushToast(`Created "${trimmed}"`, 'success');
+        pushToast(`Created “${trimmed}”`, 'success');
       }
       if (saved) onSaved?.(saved);
       onClose();
@@ -139,54 +132,75 @@ export function ExerciseFormSheet({
       title={editingExercise ? 'Edit Exercise' : 'New Custom Exercise'}
       subtitle="English name & tracking mode"
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div>
-          <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]">
+          <label
+            htmlFor={nameId}
+            className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]"
+          >
             Exercise Name
           </label>
           <input
+            ref={nameInputRef}
+            id={nameId}
+            name="exerciseName"
+            autoComplete="off"
             type="text"
             value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Ring Muscle-Up"
-            required
-            className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] px-3.5 text-sm text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus:outline-none"
+            onChange={(e) => {
+              setName(e.target.value);
+              if (nameError) setNameError(null);
+            }}
+            placeholder="e.g. Ring Muscle-Up…"
+            aria-invalid={Boolean(nameError)}
+            className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] px-3.5 text-sm text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
           />
+          {nameError && (
+            <p role="alert" className="mt-1 text-xs font-medium text-[#F87171]">
+              {nameError}
+            </p>
+          )}
         </div>
 
-        <div>
-          <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]">
+        <fieldset>
+          <legend className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]">
             Category
-          </label>
+          </legend>
           <div className="grid grid-cols-2 gap-2">
             {(['strength', 'calisthenics'] as const).map((cat) => (
               <button
                 key={cat}
                 type="button"
+                aria-pressed={category === cat}
                 onClick={() => setCategory(cat)}
                 className={`h-10 rounded-xl border text-xs font-semibold capitalize cursor-pointer transition-colors ${
                   category === cat
                     ? 'border-[#3B82F6] bg-[#3B82F6]/15 text-[#60A5FA]'
-                    : 'border-white/[0.08] bg-[#1B1B24] text-[#8E8EA0]'
+                    : 'border-white/[0.08] bg-[#1B1B24] text-[#8E8EA0] hover:text-[#F4F4F7]'
                 }`}
               >
                 {cat}
               </button>
             ))}
           </div>
-        </div>
+        </fieldset>
 
         <div>
-          <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]">
+          <label
+            htmlFor={trackingId}
+            className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]"
+          >
             Tracking Type
           </label>
           <select
+            id={trackingId}
+            name="trackingType"
             value={trackingType}
             onChange={(e) => setTrackingType(e.target.value as TrackingType)}
-            className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] px-3 text-sm text-[#F4F4F7] focus:border-[#3B82F6] focus:outline-none"
+            className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] px-3 text-sm text-[#F4F4F7] focus:border-[#3B82F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
           >
             {TRACKING_TYPES.map((t) => (
-              <option key={t} value={t} className="bg-[#121217]">
+              <option key={t} value={t} className="bg-[#121217] text-[#F4F4F7]">
                 {TRACKING_TYPE_LABELS[t]}
               </option>
             ))}
@@ -195,18 +209,23 @@ export function ExerciseFormSheet({
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]">
+            <label
+              htmlFor={primaryId}
+              className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]"
+            >
               Primary Muscle
             </label>
             <select
+              id={primaryId}
+              name="primaryMuscle"
               value={primaryMuscle}
               onChange={(e) => setPrimaryMuscle(e.target.value as MuscleGroup)}
-              className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] px-3 text-sm text-[#F4F4F7] focus:border-[#3B82F6] focus:outline-none"
+              className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] px-3 text-sm text-[#F4F4F7] focus:border-[#3B82F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
             >
               {MUSCLE_OPTGROUPS.map((grp) => (
-                <optgroup key={grp.label} label={grp.label} className="bg-[#121217]">
+                <optgroup key={grp.label} label={grp.label} className="bg-[#121217] text-[#F4F4F7]">
                   {grp.muscles.map((m) => (
-                    <option key={m} value={m} className="bg-[#121217]">
+                    <option key={m} value={m} className="bg-[#121217] text-[#F4F4F7]">
                       {MUSCLE_LABELS[m]}
                     </option>
                   ))}
@@ -216,16 +235,21 @@ export function ExerciseFormSheet({
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]">
+            <label
+              htmlFor={equipmentId}
+              className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]"
+            >
               Equipment
             </label>
             <select
+              id={equipmentId}
+              name="equipment"
               value={equipment}
               onChange={(e) => setEquipment(e.target.value as Equipment)}
-              className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] px-3 text-sm text-[#F4F4F7] focus:border-[#3B82F6] focus:outline-none"
+              className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] px-3 text-sm text-[#F4F4F7] focus:border-[#3B82F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
             >
               {EQUIPMENTS.map((eq) => (
-                <option key={eq} value={eq} className="bg-[#121217]">
+                <option key={eq} value={eq} className="bg-[#121217] text-[#F4F4F7]">
                   {EQUIPMENT_LABELS[eq]}
                 </option>
               ))}
@@ -234,10 +258,10 @@ export function ExerciseFormSheet({
         </div>
 
         {primaryMuscle !== 'full_body' && (
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]">
+          <fieldset>
+            <legend className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]">
               Secondary Muscles (optional)
-            </label>
+            </legend>
             <div className="flex flex-wrap gap-1.5">
               {MUSCLES.filter((m) => m !== primaryMuscle && m !== 'full_body').map((m) => {
                 const selected = secondaryMuscles.includes(m);
@@ -245,6 +269,7 @@ export function ExerciseFormSheet({
                   <button
                     key={m}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => toggleSecondaryMuscle(m)}
                     className={`rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer transition-colors ${
                       selected
@@ -257,13 +282,13 @@ export function ExerciseFormSheet({
                 );
               })}
             </div>
-          </div>
+          </fieldset>
         )}
 
         <div>
-          <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]">
+          <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]">
             Default Rest Timer (seconds)
-          </label>
+          </span>
           <NumericInput
             mode="integer"
             value={defaultRestSec}
@@ -276,15 +301,21 @@ export function ExerciseFormSheet({
         </div>
 
         <div>
-          <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]">
+          <label
+            htmlFor={notesId}
+            className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]"
+          >
             Notes (optional)
           </label>
           <textarea
+            id={notesId}
+            name="exerciseNotes"
+            autoComplete="off"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={2}
-            placeholder="Setup cues, grip width, progression notes..."
-            className="w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] p-3 text-sm text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus:outline-none"
+            placeholder="Setup cues, grip width, progression notes…"
+            className="w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] p-3 text-sm text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
           />
         </div>
 
@@ -293,7 +324,7 @@ export function ExerciseFormSheet({
             Cancel
           </Button>
           <Button type="submit" className="flex-1" disabled={saving}>
-            {saving ? 'Saving...' : editingExercise ? 'Save Changes' : 'Create Exercise'}
+            {saving ? 'Saving…' : editingExercise ? 'Save Changes' : 'Create Exercise'}
           </Button>
         </div>
 
@@ -304,7 +335,7 @@ export function ExerciseFormSheet({
             className="w-full"
             onClick={() => setDeleteConfirmOpen(true)}
           >
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
             Delete Custom Exercise
           </Button>
         )}
@@ -313,12 +344,12 @@ export function ExerciseFormSheet({
       <ConfirmDialog
         open={deleteConfirmOpen}
         title="Delete Custom Exercise?"
-        description={`"${editingExercise?.name ?? ''}" will be removed from your exercise library. Logged history remains intact.`}
+        description={`“${editingExercise?.name ?? ''}” will be removed from your exercise library. Logged history remains intact.`}
         confirmLabel="Delete"
         onConfirm={async () => {
           if (!editingExercise) return;
           await exerciseRepo.softDelete(editingExercise.id);
-          pushToast(`Deleted "${editingExercise.name}"`, 'info');
+          pushToast(`Deleted “${editingExercise.name}”`, 'info');
           setDeleteConfirmOpen(false);
           onClose();
           onDeleted?.();

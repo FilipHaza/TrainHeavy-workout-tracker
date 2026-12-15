@@ -21,9 +21,14 @@ export function pairSetsWithPrevious(
   const isWorking = (s: WorkoutSet) => s.setType !== 'warmup' && s.setType !== 'dropset';
 
   if (!hasCurrentSide && !hasPrevSide) {
-    const prevWarmups = previousSets.filter((s) => s.setType === 'warmup');
-    const prevDropsets = previousSets.filter((s) => s.setType === 'dropset');
-    const prevWorkings = previousSets.filter(isWorking);
+    const prevWarmups: WorkoutSet[] = [];
+    const prevDropsets: WorkoutSet[] = [];
+    const prevWorkings: WorkoutSet[] = [];
+    for (const s of previousSets) {
+      if (s.setType === 'warmup') prevWarmups.push(s);
+      else if (s.setType === 'dropset') prevDropsets.push(s);
+      else prevWorkings.push(s);
+    }
 
     let warmupIdx = 0;
     let dropsetIdx = 0;
@@ -41,12 +46,23 @@ export function pairSetsWithPrevious(
   }
 
   if (hasCurrentSide && hasPrevSide) {
-    const prevWarmupR = previousSets.filter((s) => s.setType === 'warmup' && s.side === 'R');
-    const prevWarmupL = previousSets.filter((s) => s.setType === 'warmup' && s.side === 'L');
-    const prevDropR = previousSets.filter((s) => s.setType === 'dropset' && s.side === 'R');
-    const prevDropL = previousSets.filter((s) => s.setType === 'dropset' && s.side === 'L');
-    const prevWorkR = previousSets.filter((s) => isWorking(s) && s.side === 'R');
-    const prevWorkL = previousSets.filter((s) => isWorking(s) && s.side === 'L');
+    const prevWarmupR: WorkoutSet[] = [];
+    const prevWarmupL: WorkoutSet[] = [];
+    const prevDropR: WorkoutSet[] = [];
+    const prevDropL: WorkoutSet[] = [];
+    const prevWorkR: WorkoutSet[] = [];
+    const prevWorkL: WorkoutSet[] = [];
+    for (const s of previousSets) {
+      if (s.side === 'R') {
+        if (s.setType === 'warmup') prevWarmupR.push(s);
+        else if (s.setType === 'dropset') prevDropR.push(s);
+        else prevWorkR.push(s);
+      } else if (s.side === 'L') {
+        if (s.setType === 'warmup') prevWarmupL.push(s);
+        else if (s.setType === 'dropset') prevDropL.push(s);
+        else prevWorkL.push(s);
+      }
+    }
 
     let warmupRIdx = 0;
     let warmupLIdx = 0;
@@ -68,9 +84,14 @@ export function pairSetsWithPrevious(
   }
 
   if (hasCurrentSide && !hasPrevSide) {
-    const prevWarmups = previousSets.filter((s) => s.setType === 'warmup');
-    const prevDropsets = previousSets.filter((s) => s.setType === 'dropset');
-    const prevWorkings = previousSets.filter(isWorking);
+    const prevWarmups: WorkoutSet[] = [];
+    const prevDropsets: WorkoutSet[] = [];
+    const prevWorkings: WorkoutSet[] = [];
+    for (const s of previousSets) {
+      if (s.setType === 'warmup') prevWarmups.push(s);
+      else if (s.setType === 'dropset') prevDropsets.push(s);
+      else prevWorkings.push(s);
+    }
     const groups = groupUnilateralSets(currentSets);
     const result: Array<WorkoutSet | null> = new Array(currentSets.length).fill(null);
 

@@ -1,3 +1,4 @@
+import { formatShortDate } from './dates';
 import { formatEffortBadge } from './effort';
 import { formatDecimal, formatDuration } from './numbers';
 import type { EffortScale, TrackingType, Workout, WorkoutExercise, WorkoutSet } from './types';
@@ -26,11 +27,7 @@ export function calculateSetVolume(set: WorkoutSet, trackingType: TrackingType):
   if (!set.completed || set.setType === 'warmup') return 0;
 
   switch (trackingType) {
-    case 'weight_reps': {
-      const w = set.weightKg ?? 0;
-      const r = set.reps ?? 0;
-      return w > 0 && r > 0 ? Math.round(w * r * 10) / 10 : 0;
-    }
+    case 'weight_reps':
     case 'weighted_bodyweight': {
       const w = set.weightKg ?? 0;
       const r = set.reps ?? 0;
@@ -131,66 +128,77 @@ export function buildExerciseChartSeries(
   trackingType: TrackingType,
 ): ChartPoint[] {
   const sorted = [...sessions].sort(
-    (a, b) => new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime(),
+    (a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt),
   );
 
   const points: ChartPoint[] = [];
 
   for (const session of sorted) {
-    const workingSets = session.exercise.sets.filter((s) => s.completed && s.setType !== 'warmup');
-    if (workingSets.length === 0) continue;
-
     let value: number | null = null;
+    let hasWorking = false;
 
-    switch (metric) {
-      case 'est1rm': {
-        const vals = workingSets
-          .map((s) => estimate1RM(s.weightKg, s.reps, trackingType))
-          .filter((v): v is number => v !== null);
-        if (vals.length > 0) value = Math.max(...vals);
-        break;
-      }
-      case 'maxWeight':
-      case 'maxAddedWeight': {
-        const vals = workingSets.map((s) => s.weightKg).filter((v): v is number => v !== null && v >= 0);
-        if (vals.length > 0) value = Math.max(...vals);
-        break;
-      }
-      case 'minAssistance': {
-        const vals = workingSets.map((s) => s.weightKg).filter((v): v is number => v !== null && v >= 0);
-        if (vals.length > 0) value = Math.min(...vals);
-        break;
-      }
-      case 'sessionVolume': {
-        const vol = workingSets.reduce((sum, s) => sum + calculateSetVolume(s, trackingType), 0);
-        if (vol > 0) value = Math.round(vol * 10) / 10;
-        break;
-      }
-      case 'maxReps': {
-        const vals = workingSets.map((s) => s.reps).filter((v): v is number => v !== null && v > 0);
-        if (vals.length > 0) value = Math.max(...vals);
-        break;
-      }
-      case 'totalReps': {
-        const sum = workingSets.reduce((acc, s) => acc + (s.reps ?? 0), 0);
-        if (sum > 0) value = sum;
-        break;
-      }
-      case 'maxDuration': {
-        const vals = workingSets.map((s) => s.durationSec).filter((v): v is number => v !== null && v > 0);
-        if (vals.length > 0) value = Math.max(...vals);
-        break;
-      }
-      case 'totalDuration': {
-        const sum = workingSets.reduce((acc, s) => acc + (s.durationSec ?? 0), 0);
-        if (sum > 0) value = sum;
-        break;
+    for (const s of session.exercise.sets) {
+      if (!s.completed || s.setType === 'warmup') continue;
+      hasWorking = true;
+      switch (metric) {
+        case 'est1rm': {
+          const est = estimate1RM(s.weightKg, s.reps, trackingType);
+          if (est !== null && (value === null || est > value)) value = est;
+          break;
+        }
+        case 'maxWeight':
+        case 'maxAddedWeight': {
+          if (s.weightKg !== null && s.weightKg >= 0 && (value === null || s.weightKg > value)) {
+            value = s.weightKg;
+          }
+          break;
+        }
+        case 'minAssistance': {
+          if (s.weightKg !== null && s.weightKg >= 0 && (value === null || s.weightKg < value)) {
+            value = s.weightKg;
+          }
+          break;
+        }
+        case 'sessionVolume': {
+          value = (value ?? 0) + calculateSetVolume(s, trackingType);
+          break;
+        }
+        case 'maxReps': {
+          if (s.reps !== null && s.reps > 0 && (value === null || s.reps > value)) {
+            value = s.reps;
+          }
+          break;
+        }
+        case 'totalReps': {
+          value = (value ?? 0) + (s.reps ?? 0);
+          break;
+        }
+        case 'maxDuration': {
+          if (
+            s.durationSec !== null &&
+            s.durationSec > 0 &&
+            (value === null || s.durationSec > value)
+          ) {
+            value = s.durationSec;
+          }
+          break;
+        }
+        case 'totalDuration': {
+          value = (value ?? 0) + (s.durationSec ?? 0);
+          break;
+        }
       }
     }
 
+    if (!hasWorking) continue;
+    if (metric === 'sessionVolume' && value !== null) {
+      value = value > 0 ? Math.round(value * 10) / 10 : null;
+    } else if ((metric === 'totalReps' || metric === 'totalDuration') && value === 0) {
+      value = null;
+    }
+
     if (value !== null) {
-      const d = new Date(session.startedAt);
-      const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const label = formatShortDate(session.startedAt);
       points.push({
         dateIso: session.startedAt,
         label,

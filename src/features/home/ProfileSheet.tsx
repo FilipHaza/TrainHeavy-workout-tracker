@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useId, useState } from 'react';
 import { BottomSheet } from '../../components/ui/BottomSheet';
 import { Button } from '../../components/ui/Button';
 import { NumericInput } from '../../components/ui/NumericInput';
@@ -15,17 +15,11 @@ interface ProfileSheetProps {
 export function ProfileSheet({ open, onClose, settings }: ProfileSheetProps) {
   const pushToast = useAppUiStore((s) => s.pushToast);
 
-  const [profileName, setProfileName] = useState('');
-  const [heightCm, setHeightCm] = useState<number | null>(null);
-  const [targetWeightKg, setTargetWeightKg] = useState<number | null>(null);
+  const [profileName, setProfileName] = useState(settings.profileName ?? '');
+  const [heightCm, setHeightCm] = useState<number | null>(settings.heightCm ?? null);
+  const [targetWeightKg, setTargetWeightKg] = useState<number | null>(settings.targetWeightKg ?? null);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    setProfileName(settings.profileName ?? '');
-    setHeightCm(settings.heightCm ?? null);
-    setTargetWeightKg(settings.targetWeightKg ?? null);
-  }, [open, settings]);
+  const nameInputId = useId();
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,15 +46,21 @@ export function ProfileSheet({ open, onClose, settings }: ProfileSheetProps) {
     >
       <form onSubmit={handleSave} className="space-y-4">
         <div>
-          <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]">
+          <label
+            htmlFor={nameInputId}
+            className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]"
+          >
             Display Name
           </label>
           <input
+            id={nameInputId}
+            name="profileName"
+            autoComplete="name"
             type="text"
             value={profileName}
             onChange={(e) => setProfileName(e.target.value)}
-            placeholder="e.g. Filip"
-            className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] px-3.5 text-sm font-semibold text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus:outline-none"
+            placeholder="e.g. Filip…"
+            className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] px-3.5 text-sm font-semibold text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
           />
         </div>
 
@@ -101,7 +101,7 @@ export function ProfileSheet({ open, onClose, settings }: ProfileSheetProps) {
             Cancel
           </Button>
           <Button type="submit" className="flex-1" disabled={saving}>
-            {saving ? 'Saving...' : 'Save Profile'}
+            {saving ? 'Saving…' : 'Save Profile'}
           </Button>
         </div>
       </form>

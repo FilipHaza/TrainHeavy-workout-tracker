@@ -1,16 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowLeft, BarChart3, History, Info, Pencil, Trash2, Trophy } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { lazy, Suspense, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -26,6 +17,7 @@ import {
   type ChartMetricKey,
 } from '../../domain/metrics';
 import { computeExerciseMuscles } from '../../domain/muscles';
+import { formatShortDateWithYear } from '../../domain/dates';
 import { formatDecimal, formatDuration } from '../../domain/numbers';
 import { getSetDisplayLabel } from '../../domain/previousPairing';
 import { extractExercisePRSummary } from '../../domain/prEngine';
@@ -35,14 +27,48 @@ import { ExerciseFormSheet } from './ExerciseFormSheet';
 
 type DetailTab = 'progress' | 'history' | 'info';
 
+const ExerciseProgressChart = lazy(() => import('./ExerciseProgressChart'));
+
+const DETAIL_TABS = [
+  { key: 'progress', label: 'Progress', icon: BarChart3 },
+  { key: 'history', label: 'History', icon: History },
+  { key: 'info', label: 'Info', icon: Info },
+] as const;
+
 export function ExerciseDetailPage() {
   const { exerciseId } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const pushToast = useAppUiStore((s) => s.pushToast);
 
-  const [tab, setTab] = useState<DetailTab>('progress');
+  const rawTab = searchParams.get('tab');
+  const tab: DetailTab = rawTab === 'history' || rawTab === 'info' ? rawTab : 'progress';
+  const selectedMetric = searchParams.get('metric') as ChartMetricKey | null;
   const [editOpen, setEditOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+
+  const setTab = (nextTab: DetailTab) => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (nextTab === 'progress') next.delete('tab');
+        else next.set('tab', nextTab);
+        return next;
+      },
+      { replace: true },
+    );
+  };
+
+  const setSelectedMetric = (metric: ChartMetricKey) => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set('metric', metric);
+        return next;
+      },
+      { replace: true },
+    );
+  };
 
   const exercise = useLiveQuery(async () => {
     if (!exerciseId) return undefined;
@@ -54,18 +80,23 @@ export function ExerciseDetailPage() {
 
   const sessions = useMemo(() => {
     if (!completedWorkouts || !exerciseId) return [];
-    return completedWorkouts
-      .map((w) => {
-        const match = w.exercises.find((item) => item.exerciseId === exerciseId);
-        if (!match || !match.sets.some((s) => s.completed)) return null;
-        return {
-          workoutId: w.id,
-          workoutName: w.name,
-          startedAt: w.startedAt,
-          exercise: match,
-        };
-      })
-      .filter((x): x is NonNullable<typeof x> => x !== null);
+    const result: Array<{
+      workoutId: string;
+      workoutName: string;
+      startedAt: string;
+      exercise: (typeof completedWorkouts)[number]['exercises'][number];
+    }> = [];
+    for (const w of completedWorkouts) {
+      const match = w.exercises.find((item) => item.exerciseId === exerciseId);
+      if (!match || !match.sets.some((s) => s.completed)) continue;
+      result.push({
+        workoutId: w.id,
+        workoutName: w.name,
+        startedAt: w.startedAt,
+        exercise: match,
+      });
+    }
+    return result;
   }, [completedWorkouts, exerciseId]);
 
   const availableMetrics = useMemo(
@@ -73,15 +104,10 @@ export function ExerciseDetailPage() {
     [exercise],
   );
 
-  const [selectedMetric, setSelectedMetric] = useState<ChartMetricKey | null>(null);
-
-  useEffect(() => {
-    if (availableMetrics.length > 0) {
-      setSelectedMetric((prev) =>
-        prev && availableMetrics.some((m) => m.key === prev) ? prev : availableMetrics[0].key,
-      );
-    }
-  }, [availableMetrics]);
+  const muscles = useMemo(
+    () => (exercise ? computeExerciseMuscles(exercise) : null),
+    [exercise],
+  );
 
   const prSummary = useMemo(() => {
     if (!exercise || !completedWorkouts) return null;
@@ -217,14 +243,14 @@ export function ExerciseDetailPage() {
           >
             <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#8E8EA0]">
               <span>{c.label}</span>
-              {c.date && <Trophy className="h-3.5 w-3.5 text-[#F59E0B]" />}
+              {c.date && <Trophy className="h-3.5 w-3.5 text-[#F59E0B]" aria-hidden="true" />}
             </div>
             <div className="mt-1.5 text-lg font-extrabold tabular-nums text-[#F4F4F7]">
               {c.value}
             </div>
             {c.date && (
               <div className="mt-0.5 text-[11px] text-[#555568]">
-                {new Date(c.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                {formatShortDateWithYear(c.date)}
               </div>
             )}
           </div>
@@ -236,24 +262,23 @@ export function ExerciseDetailPage() {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#121217] px-3 text-xs font-semibold text-[#C4C4D0] border border-white/[0.08] cursor-pointer"
+        <Link
+          to="/exercises"
+          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#121217] px-3 text-xs font-semibold text-[#C4C4D0] border border-white/[0.08] hover:bg-[#1B1B24] hover:text-[#F4F4F7]"
         >
-          <ArrowLeft className="h-4 w-4" />
-          Back
-        </button>
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Exercises
+        </Link>
 
         <div className="flex items-center gap-2">
           {exercise.isCustom && (
             <Button size="sm" variant="danger" onClick={() => setDeleteConfirmOpen(true)}>
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               Delete
             </Button>
           )}
           <Button size="sm" variant="secondary" onClick={() => setEditOpen(true)}>
-            <Pencil className="h-3.5 w-3.5" />
+            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
             Edit
           </Button>
         </div>
@@ -261,7 +286,9 @@ export function ExerciseDetailPage() {
 
       <div>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-extrabold tracking-tight text-[#F4F4F7]">{exercise.name}</h1>
+          <h1 className="text-balance break-words text-xl font-extrabold tracking-tight text-[#F4F4F7]">
+            {exercise.name}
+          </h1>
           {exercise.isCustom && <Badge tone="cyan">Custom</Badge>}
         </div>
         <p className="mt-1 text-xs text-[#8E8EA0]">
@@ -270,35 +297,32 @@ export function ExerciseDetailPage() {
         </p>
       </div>
 
-      {(() => {
-        const muscles = computeExerciseMuscles(exercise);
-        return (
-          <MuscleBodyMap
-            primary={muscles.primary}
-            secondary={muscles.secondary}
-            title="Muscles Targeted"
-          />
-        );
-      })()}
+      {muscles && (
+        <MuscleBodyMap
+          primary={muscles.primary}
+          secondary={muscles.secondary}
+          title="Muscles Targeted"
+        />
+      )}
 
       {/* Tabs */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/[0.08] bg-[#121217] p-1">
-        {(
-          [
-            { key: 'progress', label: 'Progress', icon: BarChart3 },
-            { key: 'history', label: 'History', icon: History },
-            { key: 'info', label: 'Info', icon: Info },
-          ] as const
-        ).map(({ key, label, icon: Icon }) => (
+      <div
+        role="tablist"
+        aria-label="Exercise sections"
+        className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/[0.08] bg-[#121217] p-1"
+      >
+        {DETAIL_TABS.map(({ key, label, icon: Icon }) => (
           <button
             key={key}
             type="button"
+            role="tab"
+            aria-selected={tab === key}
             onClick={() => setTab(key)}
             className={`flex h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
               tab === key ? 'bg-[#3B82F6] text-white' : 'text-[#8E8EA0] hover:text-[#F4F4F7]'
             }`}
           >
-            <Icon className="h-3.5 w-3.5" />
+            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
             {label}
           </button>
         ))}
@@ -317,6 +341,7 @@ export function ExerciseDetailPage() {
                   <button
                     key={m.key}
                     type="button"
+                    aria-pressed={activeMetricOption?.key === m.key}
                     onClick={() => setSelectedMetric(m.key)}
                     className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
                       activeMetricOption?.key === m.key
@@ -335,55 +360,19 @@ export function ExerciseDetailPage() {
                 Log at least one workout with this exercise to see your progress curve.
               </div>
             ) : (
-              <div className="h-56 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -8, bottom: 4 }}>
-                    <defs>
-                      <linearGradient id="trainHeavyArea" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#3B82F6" stopOpacity={0.35} />
-                        <stop offset="100%" stopColor="#3B82F6" stopOpacity={0.02} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" />
-                    <XAxis
-                      dataKey="label"
-                      tick={{ fill: '#8E8EA0', fontSize: 11 }}
-                      tickMargin={8}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      tick={{ fill: '#8E8EA0', fontSize: 11 }}
-                      tickMargin={6}
-                      axisLine={false}
-                      tickLine={false}
-                      domain={['auto', 'auto']}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#1B1B24',
-                        border: '1px solid rgba(255,255,255,0.1)',
-                        borderRadius: '12px',
-                        fontSize: '12px',
-                        color: '#F4F4F7',
-                      }}
-                      formatter={(val: number | string) => [
-                        `${val} ${activeMetricOption?.unit ?? ''}`,
-                        activeMetricOption?.label ?? 'Value',
-                      ]}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="value"
-                      stroke="#3B82F6"
-                      strokeWidth={2.5}
-                      fill="url(#trainHeavyArea)"
-                      dot={{ r: 3.5, fill: '#3B82F6', stroke: '#09090B', strokeWidth: 1.5 }}
-                      activeDot={{ r: 5, fill: '#60A5FA' }}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
+              <Suspense
+                fallback={
+                  <div className="flex h-56 items-center justify-center text-xs text-[#8E8EA0]">
+                    Loading chart…
+                  </div>
+                }
+              >
+                <ExerciseProgressChart
+                  data={chartData}
+                  metricLabel={activeMetricOption?.label ?? 'Value'}
+                  metricUnit={activeMetricOption?.unit ?? ''}
+                />
+              </Suspense>
             )}
           </div>
         </div>
@@ -394,17 +383,16 @@ export function ExerciseDetailPage() {
         <div className="space-y-3">
           {sessions.length === 0 ? (
             <EmptyState
-              icon={<History className="h-5 w-5" />}
+              icon={<History className="h-5 w-5" aria-hidden="true" />}
               title="No history yet"
               description="Completed sets for this exercise will appear here chronologically."
             />
           ) : (
             sessions.map((s) => (
-              <button
+              <Link
                 key={s.workoutId}
-                type="button"
-                onClick={() => navigate(`/history/${s.workoutId}`)}
-                className="w-full rounded-2xl border border-white/[0.08] bg-[#121217] p-4 text-left hover:bg-[#16161D] cursor-pointer"
+                to={`/history/${s.workoutId}`}
+                className="content-auto block w-full rounded-2xl border border-white/[0.08] bg-[#121217] p-4 text-left hover:bg-[#16161D] cursor-pointer"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
@@ -412,11 +400,7 @@ export function ExerciseDetailPage() {
                     {s.exercise.isUnilateral && <Badge tone="cyan">R/L</Badge>}
                   </div>
                   <span className="shrink-0 text-xs text-[#8E8EA0]">
-                    {new Date(s.startedAt).toLocaleDateString('en-US', {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric',
-                    })}
+                    {formatShortDateWithYear(s.startedAt)}
                   </span>
                 </div>
 
@@ -456,7 +440,7 @@ export function ExerciseDetailPage() {
                           </div>
                           {setItem.prFlags.length > 0 && (
                             <Badge tone="amber">
-                              <Trophy className="h-2.5 w-2.5" />
+                              <Trophy className="h-2.5 w-2.5" aria-hidden="true" />
                               PR
                             </Badge>
                           )}
@@ -464,7 +448,7 @@ export function ExerciseDetailPage() {
                       );
                     })}
                 </div>
-              </button>
+              </Link>
             ))
           )}
         </div>
@@ -518,21 +502,24 @@ export function ExerciseDetailPage() {
         </div>
       )}
 
-      <ExerciseFormSheet
-        open={editOpen}
-        onClose={() => setEditOpen(false)}
-        editingExercise={exercise}
-        onDeleted={() => navigate('/exercises', { replace: true })}
-      />
+      {editOpen && (
+        <ExerciseFormSheet
+          key={exercise.id}
+          open
+          onClose={() => setEditOpen(false)}
+          editingExercise={exercise}
+          onDeleted={() => navigate('/exercises', { replace: true })}
+        />
+      )}
 
       <ConfirmDialog
         open={deleteConfirmOpen}
         title="Delete Custom Exercise?"
-        description={`"${exercise.name}" will be removed from your exercise library. Logged history remains intact.`}
+        description={`“${exercise.name}” will be removed from your exercise library. Logged history remains intact.`}
         confirmLabel="Delete"
         onConfirm={async () => {
           await exerciseRepo.softDelete(exercise.id);
-          pushToast(`Deleted "${exercise.name}"`, 'info');
+          pushToast(`Deleted “${exercise.name}”`, 'info');
           setDeleteConfirmOpen(false);
           navigate('/exercises', { replace: true });
         }}

@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowUpDown, ChevronDown, Dumbbell, Plus, StickyNote, Timer, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -25,20 +25,73 @@ interface ActiveWorkoutViewProps {
   settings: Settings;
 }
 
+const EMPTY_SETS: WorkoutSet[] = [];
+const EMPTY_WORKOUTS: Workout[] = [];
+const EMPTY_BASELINE: ExerciseBaseline = {
+  hasPriorHistory: false,
+  bestWeight: null,
+  minAssistance: null,
+  best1RM: null,
+  bestReps: null,
+  bestDurationSec: null,
+  bestSetVolume: null,
+};
+
+function computeElapsedSec(startedAt: string): number {
+  return Math.max(0, Math.floor((Date.now() - new Date(startedAt).getTime()) / 1000));
+}
+
+/** Owns the 1 Hz tick so the rest of the workout view does not re-render every second. */
+function WorkoutElapsedClock({ startedAt }: { startedAt: string }) {
+  const [elapsedSec, setElapsedSec] = useState(() => computeElapsedSec(startedAt));
+
+  useEffect(() => {
+    const update = () => setElapsedSec(computeElapsedSec(startedAt));
+    update();
+    const id = window.setInterval(update, 1000);
+    return () => window.clearInterval(id);
+  }, [startedAt]);
+
+  return <>{formatClockTimer(elapsedSec)}</>;
+}
+
+/** Subscribes to the rest timer so only this pill re-renders on each tick. */
+function RestTimerPill({ onClick }: { onClick: () => void }) {
+  const restRunning = useRestTimerStore((s) => s.isRunning);
+  const restPaused = useRestTimerStore((s) => s.isPaused);
+  const restRemaining = useRestTimerStore((s) => s.remainingSec);
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Rest timer"
+      className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold tabular-nums cursor-pointer transition-colors ${
+        restRunning
+          ? 'border-[#3B82F6]/50 bg-[#3B82F6]/15 text-[#60A5FA]'
+          : restPaused
+            ? 'border-[#F59E0B]/40 bg-[#F59E0B]/15 text-[#FBBF24]'
+            : 'border-white/[0.08] bg-[#121217] text-[#C4C4D0] hover:text-[#F4F4F7]'
+      }`}
+    >
+      <Timer className="h-3.5 w-3.5" aria-hidden="true" />
+      {restRunning || restPaused ? formatClockTimer(restRemaining) : 'Rest'}
+    </button>
+  );
+}
+
 export function ActiveWorkoutView({ workout, settings }: ActiveWorkoutViewProps) {
   const navigate = useNavigate();
   const pushToast = useAppUiStore((s) => s.pushToast);
   const setWorkoutMinimized = useAppUiStore((s) => s.setWorkoutMinimized);
 
-  const restRunning = useRestTimerStore((s) => s.isRunning);
-  const restPaused = useRestTimerStore((s) => s.isPaused);
-  const restRemaining = useRestTimerStore((s) => s.remainingSec);
   const startRestTimer = useRestTimerStore((s) => s.start);
   const stopRestTimer = useRestTimerStore((s) => s.stop);
 
-  const [elapsedSec, setElapsedSec] = useState(() =>
-    Math.max(0, Math.floor((Date.now() - new Date(workout.startedAt).getTime()) / 1000)),
-  );
+  const [finishElapsedSec, setFinishElapsedSec] = useState(0);
+  const [nameDraft, setNameDraft] = useState(workout.name);
+  const [notesDraft, setNotesDraft] = useState(workout.notes);
+  const draftWorkoutIdRef = useRef(workout.id);
   const [showWorkoutNotes, setShowWorkoutNotes] = useState(() => workout.notes.trim().length > 0);
   const [addExerciseOpen, setAddExerciseOpen] = useState(false);
   const [replacingIndex, setReplacingIndex] = useState<number | null>(null);
@@ -47,14 +100,13 @@ export function ActiveWorkoutView({ workout, settings }: ActiveWorkoutViewProps)
   const [finishModalOpen, setFinishModalOpen] = useState(false);
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
 
+  // Reset local drafts only when a different workout becomes active
   useEffect(() => {
-    const update = () => {
-      setElapsedSec(Math.max(0, Math.floor((Date.now() - new Date(workout.startedAt).getTime()) / 1000)));
-    };
-    update();
-    const id = window.setInterval(update, 1000);
-    return () => window.clearInterval(id);
-  }, [workout.startedAt]);
+    if (draftWorkoutIdRef.current === workout.id) return;
+    draftWorkoutIdRef.current = workout.id;
+    setNameDraft(workout.name);
+    setNotesDraft(workout.notes);
+  }, [workout.id, workout.name, workout.notes]);
 
   const completedWorkouts = useLiveQuery(async () => {
     return workoutRepo.listCompleted();
@@ -79,11 +131,9 @@ export function ActiveWorkoutView({ workout, settings }: ActiveWorkoutViewProps)
       if (map.has(ex.exerciseId)) continue;
       for (const cw of completedWorkouts) {
         const match = cw.exercises.find((item) => item.exerciseId === ex.exerciseId);
-        if (match && match.sets.some((s) => s.completed)) {
-          map.set(
-            ex.exerciseId,
-            match.sets.filter((s) => s.completed),
-          );
+        const matchSets = match?.sets.filter((s) => s.completed);
+        if (matchSets && matchSets.length > 0) {
+          map.set(ex.exerciseId, matchSets);
           break;
         }
       }
@@ -215,7 +265,7 @@ export function ActiveWorkoutView({ workout, settings }: ActiveWorkoutViewProps)
     const finished = await workoutRepo.completeWorkout(
       workout,
       {
-        durationSecOverride: elapsedSec,
+        durationSecOverride: computeElapsedSec(workout.startedAt),
         saveAsNewTemplateName: options.saveAsNewTemplateName,
         updateSourceTemplate: options.updateSourceTemplate,
       },
@@ -247,10 +297,10 @@ export function ActiveWorkoutView({ workout, settings }: ActiveWorkoutViewProps)
               aria-label="Minimize workout"
               className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#121217] text-[#8E8EA0] hover:text-[#F4F4F7] border border-white/[0.08] cursor-pointer"
             >
-              <ChevronDown className="h-5 w-5" />
+              <ChevronDown className="h-5 w-5" aria-hidden="true" />
             </button>
             <div className="text-sm font-bold tabular-nums text-[#F4F4F7]">
-              {formatClockTimer(elapsedSec)}
+              <WorkoutElapsedClock startedAt={workout.startedAt} />
             </div>
           </div>
 
@@ -262,30 +312,28 @@ export function ActiveWorkoutView({ workout, settings }: ActiveWorkoutViewProps)
               title="End without saving"
               className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#EF4444]/30 bg-[#EF4444]/10 text-[#F87171] hover:bg-[#EF4444]/20 cursor-pointer transition-colors"
             >
-              <Trash2 className="h-4 w-4" />
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
             </button>
 
             {/* Unobtrusive Rest Timer Pill */}
-            <button
-              type="button"
+            <RestTimerPill
               onClick={() => {
                 if (settings.timerSoundEnabled) unlockAudio();
                 setRestSheetOpen(true);
               }}
-              aria-label="Rest timer"
-              className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold tabular-nums cursor-pointer transition-colors ${
-                restRunning
-                  ? 'border-[#3B82F6]/50 bg-[#3B82F6]/15 text-[#60A5FA]'
-                  : restPaused
-                    ? 'border-[#F59E0B]/40 bg-[#F59E0B]/15 text-[#FBBF24]'
-                    : 'border-white/[0.08] bg-[#121217] text-[#C4C4D0] hover:text-[#F4F4F7]'
-              }`}
-            >
-              <Timer className="h-3.5 w-3.5" />
-              {restRunning || restPaused ? formatClockTimer(restRemaining) : 'Rest'}
-            </button>
+            />
 
-            <Button size="sm" variant="success" onClick={() => setFinishModalOpen(true)}>
+            <Button
+              size="sm"
+              variant="success"
+              onClick={() => {
+                if (nameDraft !== workout.name || notesDraft !== workout.notes) {
+                  void persistWorkout({ ...workout, name: nameDraft, notes: notesDraft });
+                }
+                setFinishElapsedSec(computeElapsedSec(workout.startedAt));
+                setFinishModalOpen(true);
+              }}
+            >
               Finish
             </Button>
           </div>
@@ -300,10 +348,15 @@ export function ActiveWorkoutView({ workout, settings }: ActiveWorkoutViewProps)
             <div className="flex items-center justify-between gap-2">
               <input
                 type="text"
-                value={workout.name}
-                onChange={(e) => persistWorkout({ ...workout, name: e.target.value })}
+                name="workoutName"
+                autoComplete="off"
+                value={nameDraft}
+                onChange={(e) => setNameDraft(e.target.value)}
+                onBlur={() => {
+                  if (nameDraft !== workout.name) void persistWorkout({ ...workout, name: nameDraft });
+                }}
                 aria-label="Workout name"
-                className="w-full bg-transparent text-xl font-extrabold tracking-tight text-[#F4F4F7] focus:outline-none"
+                className="w-full rounded-lg bg-transparent text-xl font-extrabold tracking-tight text-[#F4F4F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
               />
               {workout.exercises.length >= 2 && (
                 <button
@@ -312,31 +365,38 @@ export function ActiveWorkoutView({ workout, settings }: ActiveWorkoutViewProps)
                   aria-label="Reorder exercises"
                   className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#121217] px-2.5 text-xs font-semibold text-[#C4C4D0] hover:text-[#F4F4F7] cursor-pointer"
                 >
-                  <ArrowUpDown className="h-3.5 w-3.5 text-[#3B82F6]" />
+                  <ArrowUpDown className="h-3.5 w-3.5 text-[#3B82F6]" aria-hidden="true" />
                   Order
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setShowWorkoutNotes((v) => !v)}
+                aria-expanded={showWorkoutNotes}
                 aria-label="Toggle workout notes"
                 className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border cursor-pointer ${
                   showWorkoutNotes || workout.notes.trim()
                     ? 'border-[#3B82F6]/40 bg-[#3B82F6]/15 text-[#60A5FA]'
-                    : 'border-white/[0.08] bg-[#121217] text-[#8E8EA0]'
+                    : 'border-white/[0.08] bg-[#121217] text-[#8E8EA0] hover:text-[#F4F4F7]'
                 }`}
               >
-                <StickyNote className="h-4 w-4" />
+                <StickyNote className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
             {showWorkoutNotes && (
               <textarea
-                value={workout.notes}
-                onChange={(e) => persistWorkout({ ...workout, notes: e.target.value })}
+                name="workoutNotes"
+                autoComplete="off"
+                aria-label="Session notes"
+                value={notesDraft}
+                onChange={(e) => setNotesDraft(e.target.value)}
+                onBlur={() => {
+                  if (notesDraft !== workout.notes) void persistWorkout({ ...workout, notes: notesDraft });
+                }}
                 rows={2}
-                placeholder="Session notes (sleep, energy, gym location)..."
-                className="w-full rounded-xl border border-white/[0.08] bg-[#121217] p-3 text-xs text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus:outline-none"
+                placeholder="Session notes (sleep, energy, gym location)…"
+                className="w-full rounded-xl border border-white/[0.08] bg-[#121217] p-3 text-xs text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
               />
             )}
           </div>
@@ -344,13 +404,13 @@ export function ActiveWorkoutView({ workout, settings }: ActiveWorkoutViewProps)
           {/* Exercise Cards */}
           {workout.exercises.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.12] bg-[#121217]/50 px-6 py-12 text-center">
-              <Dumbbell className="h-7 w-7 text-[#8E8EA0]" />
+              <Dumbbell className="h-7 w-7 text-[#8E8EA0]" aria-hidden="true" />
               <p className="mt-2.5 text-sm font-bold text-[#F4F4F7]">Empty Workout</p>
               <p className="mt-1 text-xs text-[#8E8EA0]">
                 Add exercises as you go and log your sets on the fly.
               </p>
               <Button className="mt-4" onClick={() => setAddExerciseOpen(true)}>
-                <Plus className="h-4 w-4" />
+                <Plus className="h-4 w-4" aria-hidden="true" />
                 Add Exercise
               </Button>
             </div>
@@ -362,18 +422,8 @@ export function ActiveWorkoutView({ workout, settings }: ActiveWorkoutViewProps)
                   workoutExercise={ex}
                   exerciseIndex={idx}
                   totalExercises={workout.exercises.length}
-                  previousSets={previousSetsByExercise.get(ex.exerciseId) ?? []}
-                  priorBaseline={
-                    baselinesByExercise.get(ex.exerciseId) ?? {
-                      hasPriorHistory: false,
-                      bestWeight: null,
-                      minAssistance: null,
-                      best1RM: null,
-                      bestReps: null,
-                      bestDurationSec: null,
-                      bestSetVolume: null,
-                    }
-                  }
+                  previousSets={previousSetsByExercise.get(ex.exerciseId) ?? EMPTY_SETS}
+                  priorBaseline={baselinesByExercise.get(ex.exerciseId) ?? EMPTY_BASELINE}
                   effortScale={settings.effortScale}
                   keepAwake={settings.wakeLockDuringRest}
                   supersetMeta={supersetMeta.get(idx)}
@@ -406,7 +456,7 @@ export function ActiveWorkoutView({ workout, settings }: ActiveWorkoutViewProps)
               className="w-full"
               onClick={() => setAddExerciseOpen(true)}
             >
-              <Plus className="h-4 w-4 text-[#3B82F6]" />
+              <Plus className="h-4 w-4 text-[#3B82F6]" aria-hidden="true" />
               Add Exercise
             </Button>
 
@@ -416,55 +466,59 @@ export function ActiveWorkoutView({ workout, settings }: ActiveWorkoutViewProps)
               className="w-full"
               onClick={() => setDiscardConfirmOpen(true)}
             >
-              <Trash2 className="h-4 w-4" />
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
               Discard Workout
             </Button>
           </div>
         </div>
       </main>
 
-      <ExercisePickerSheet
-        open={addExerciseOpen}
-        onClose={() => setAddExerciseOpen(false)}
-        title="Add Exercise"
-        multiSelect
-        onSelect={handleAddExercises}
-      />
+      {(addExerciseOpen || replacingIndex !== null) && (
+        <ExercisePickerSheet
+          open
+          onClose={() => {
+            setAddExerciseOpen(false);
+            setReplacingIndex(null);
+          }}
+          title={replacingIndex !== null ? 'Replace Exercise' : 'Add Exercise'}
+          multiSelect={replacingIndex === null}
+          onSelect={replacingIndex !== null ? handleReplaceExercise : handleAddExercises}
+        />
+      )}
 
-      <ExercisePickerSheet
-        open={replacingIndex !== null}
-        onClose={() => setReplacingIndex(null)}
-        title="Replace Exercise"
-        multiSelect={false}
-        onSelect={handleReplaceExercise}
-      />
+      {reorderOpen && (
+        <ReorderExercisesSheet
+          open
+          onClose={() => setReorderOpen(false)}
+          exercises={workout.exercises}
+          onReorder={(nextExercises) => void persistWorkout({ ...workout, exercises: nextExercises })}
+        />
+      )}
 
-      <ReorderExercisesSheet
-        open={reorderOpen}
-        onClose={() => setReorderOpen(false)}
-        exercises={workout.exercises}
-        onReorder={(nextExercises) => void persistWorkout({ ...workout, exercises: nextExercises })}
-      />
+      {restSheetOpen && (
+        <RestTimerSheet
+          open
+          onClose={() => setRestSheetOpen(false)}
+          defaultRestSec={settings.defaultRestSec}
+        />
+      )}
 
-      <RestTimerSheet
-        open={restSheetOpen}
-        onClose={() => setRestSheetOpen(false)}
-        defaultRestSec={settings.defaultRestSec}
-      />
-
-      <FinishWorkoutModal
-        open={finishModalOpen}
-        onClose={() => setFinishModalOpen(false)}
-        workout={workout}
-        sourceTemplate={sourceTemplate}
-        priorCompletedWorkouts={completedWorkouts ?? []}
-        elapsedSec={elapsedSec}
-        onConfirmFinish={handleConfirmFinish}
-        onDiscard={() => {
-          setFinishModalOpen(false);
-          setDiscardConfirmOpen(true);
-        }}
-      />
+      {finishModalOpen && (
+        <FinishWorkoutModal
+          open
+          onClose={() => setFinishModalOpen(false)}
+          workout={workout}
+          sourceTemplate={sourceTemplate}
+          priorCompletedWorkouts={completedWorkouts ?? EMPTY_WORKOUTS}
+          exercisesMap={exercisesLib}
+          elapsedSec={finishElapsedSec}
+          onConfirmFinish={handleConfirmFinish}
+          onDiscard={() => {
+            setFinishModalOpen(false);
+            setDiscardConfirmOpen(true);
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={discardConfirmOpen}

@@ -17,6 +17,7 @@ export interface PersistedSyncState {
 
 const SYNC_STATE_PREFIX = 'trainheavy_sync_v1_';
 const LAST_SYNCED_UID_KEY = 'trainheavy_last_synced_uid_v1';
+const syncStateCache = new Map<string, PersistedSyncState>();
 
 function createEmptySyncState(): PersistedSyncState {
   return {
@@ -57,12 +58,18 @@ export function setLastSyncedUid(uid: string | null): void {
 
 export function readSyncState(uid: string): PersistedSyncState {
   if (typeof window === 'undefined') return createEmptySyncState();
+  const cached = syncStateCache.get(uid);
+  if (cached) return cached;
   try {
     const raw = window.localStorage.getItem(`${SYNC_STATE_PREFIX}${uid}`);
-    if (!raw) return createEmptySyncState();
+    if (!raw) {
+      const empty = createEmptySyncState();
+      syncStateCache.set(uid, empty);
+      return empty;
+    }
     const parsed = JSON.parse(raw) as Partial<PersistedSyncState>;
     const dirty = parsed.dirty;
-    return {
+    const state: PersistedSyncState = {
       lastSyncedAt: typeof parsed.lastSyncedAt === 'string' ? parsed.lastSyncedAt : null,
       lastPullMillis:
         typeof parsed.lastPullMillis === 'number' && Number.isFinite(parsed.lastPullMillis)
@@ -77,12 +84,15 @@ export function readSyncState(uid: string): PersistedSyncState {
         settings: Boolean(dirty?.settings),
       },
     };
+    syncStateCache.set(uid, state);
+    return state;
   } catch {
     return createEmptySyncState();
   }
 }
 
 export function writeSyncState(uid: string, state: PersistedSyncState): void {
+  syncStateCache.set(uid, state);
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(`${SYNC_STATE_PREFIX}${uid}`, JSON.stringify(state));
@@ -92,6 +102,7 @@ export function writeSyncState(uid: string, state: PersistedSyncState): void {
 }
 
 export function clearSyncState(uid: string): void {
+  syncStateCache.delete(uid);
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.removeItem(`${SYNC_STATE_PREFIX}${uid}`);

@@ -1,6 +1,7 @@
 import { Pencil, Plus, Scale } from 'lucide-react';
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, memo, Suspense, useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button';
+import { formatShortDate, formatShortWeekdayDateWithYear } from '../../domain/dates';
 import { formatDecimal } from '../../domain/numbers';
 import type { BodyWeightEntry, Settings } from '../../domain/types';
 
@@ -14,7 +15,13 @@ interface BodyweightSectionProps {
   onEditWeight: (entry: BodyWeightEntry) => void;
 }
 
-export function BodyweightSection({
+const CHART_FALLBACK = (
+  <div className="flex h-44 w-full items-center justify-center rounded-xl bg-[#1B1B24]/30 text-xs text-[#8E8EA0]">
+    Loading chart…
+  </div>
+);
+
+export const BodyweightSection = memo(function BodyweightSection({
   settings,
   bodyWeights,
   onEditProfile,
@@ -29,10 +36,7 @@ export function BodyweightSection({
       .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt))
       .slice(-20)
       .map((entry) => ({
-        label: new Date(`${entry.date}T12:00:00`).toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-        }),
+        label: formatShortDate(entry.date),
         weight: entry.weightKg,
       }));
   }, [bodyWeights]);
@@ -45,7 +49,7 @@ export function BodyweightSection({
     <section className="rounded-2xl border border-white/[0.08] bg-[#121217] p-4 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Scale className="h-4 w-4 text-[#3B82F6]" />
+          <Scale className="h-4 w-4 text-[#3B82F6]" aria-hidden="true" />
           <div>
             <h2 className="text-sm font-bold text-[#F4F4F7]">Profile &amp; Bodyweight</h2>
             <p className="text-[11px] text-[#8E8EA0]">
@@ -58,11 +62,11 @@ export function BodyweightSection({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <Button size="sm" variant="secondary" onClick={onEditProfile}>
-            <Pencil className="h-3.5 w-3.5" />
+          <Button size="sm" variant="secondary" aria-label="Edit profile" onClick={onEditProfile}>
+            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
           <Button size="sm" onClick={onAddWeight}>
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             Weight
           </Button>
         </div>
@@ -70,13 +74,7 @@ export function BodyweightSection({
 
       {/* Lazy-loaded bodyweight trend chart */}
       {weightChartData.length >= 2 && (
-        <Suspense
-          fallback={
-            <div className="flex h-44 w-full items-center justify-center rounded-xl bg-[#1B1B24]/30 text-xs text-[#8E8EA0]">
-              Loading chart...
-            </div>
-          }
-        >
+        <Suspense fallback={CHART_FALLBACK}>
           <BodyweightTrendChart data={weightChartData} />
         </Suspense>
       )}
@@ -94,16 +92,11 @@ export function BodyweightSection({
               key={entry.id}
               type="button"
               onClick={() => onEditWeight(entry)}
-              className="flex w-full items-center justify-between gap-3 rounded-xl bg-[#1B1B24]/60 px-3 py-2 text-left hover:bg-[#1B1B24] cursor-pointer transition-colors"
+              className="content-auto flex w-full items-center justify-between gap-3 rounded-xl bg-[#1B1B24]/60 px-3 py-2 text-left hover:bg-[#1B1B24] cursor-pointer transition-colors"
             >
               <div className="min-w-0">
                 <div className="text-xs font-semibold tabular-nums text-[#F4F4F7]">
-                  {new Date(`${entry.date}T12:00:00`).toLocaleDateString('en-US', {
-                    weekday: 'short',
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric',
-                  })}
+                  {formatShortWeekdayDateWithYear(entry.date)}
                 </div>
                 {entry.note && (
                   <div className="truncate text-[11px] text-[#8E8EA0]">{entry.note}</div>
@@ -119,7 +112,7 @@ export function BodyweightSection({
             <button
               type="button"
               onClick={() => setShowAllWeights((v) => !v)}
-              className="w-full py-1.5 text-center text-xs font-semibold text-[#60A5FA] cursor-pointer"
+              className="w-full py-1.5 text-center text-xs font-semibold text-[#60A5FA] hover:text-[#93C5FD] cursor-pointer"
             >
               {showAllWeights ? 'Show less' : `Show all (${bodyWeights.length})`}
             </button>
@@ -128,4 +121,4 @@ export function BodyweightSection({
       )}
     </section>
   );
-}
+});

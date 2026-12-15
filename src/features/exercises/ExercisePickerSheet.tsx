@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, Plus, Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { BottomSheet } from '../../components/ui/BottomSheet';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -36,6 +36,8 @@ export function ExercisePickerSheet({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [creatingCustom, setCreatingCustom] = useState(false);
 
+  const deferredSearch = useDeferredValue(search);
+
   const exercises = useLiveQuery(async () => {
     const all = await db.exercises.toArray();
     return all
@@ -43,15 +45,17 @@ export function ExercisePickerSheet({
       .sort((a, b) => a.name.localeCompare(b.name));
   }, []);
 
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return (exercises ?? []).filter((ex) => {
       if (categoryFilter !== 'all' && ex.category !== categoryFilter) return false;
       if (muscleFilter !== 'all' && ex.primaryMuscle !== muscleFilter) return false;
       if (q && !ex.name.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [exercises, search, categoryFilter, muscleFilter]);
+  }, [exercises, deferredSearch, categoryFilter, muscleFilter]);
 
   const toggleOrPick = (ex: Exercise) => {
     if (!multiSelect) {
@@ -94,9 +98,9 @@ export function ExercisePickerSheet({
           <button
             type="button"
             onClick={() => setCreatingCustom(true)}
-            className="inline-flex h-9 items-center gap-1 rounded-xl bg-[#1B1B24] px-2.5 text-xs font-semibold text-[#60A5FA] border border-white/[0.08] cursor-pointer"
+            className="inline-flex h-9 items-center gap-1 rounded-xl bg-[#1B1B24] px-2.5 text-xs font-semibold text-[#60A5FA] border border-white/[0.08] hover:bg-[#23232F] cursor-pointer"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             New
           </button>
         }
@@ -106,13 +110,16 @@ export function ExercisePickerSheet({
         <div className="flex min-h-0 flex-1 flex-col gap-3">
           <div className="shrink-0 space-y-2.5">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8E8EA0]" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8E8EA0]" aria-hidden="true" />
               <input
-                type="text"
+                type="search"
+                name="pickerSearch"
+                autoComplete="off"
+                aria-label="Search exercises"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search exercises..."
-                className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] pl-9 pr-3 text-base text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus:outline-none"
+                placeholder="Search exercises…"
+                className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] pl-9 pr-3 text-base text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
               />
             </div>
 
@@ -121,6 +128,7 @@ export function ExercisePickerSheet({
                 <button
                   key={cat}
                   type="button"
+                  aria-pressed={categoryFilter === cat}
                   onClick={() => setCategoryFilter(cat)}
                   className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold capitalize cursor-pointer transition-colors ${
                     categoryFilter === cat
@@ -133,10 +141,11 @@ export function ExercisePickerSheet({
               ))}
 
               <select
+                name="pickerMuscleFilter"
                 value={muscleFilter}
                 onChange={(e) => setMuscleFilter(e.target.value as 'all' | MuscleGroup)}
                 aria-label="Filter by muscle group"
-                className="shrink-0 rounded-lg border border-white/[0.08] bg-[#1B1B24] px-2.5 py-1.5 text-xs font-semibold text-[#F4F4F7] focus:outline-none"
+                className="shrink-0 rounded-lg border border-white/[0.08] bg-[#1B1B24] px-2.5 py-1.5 text-xs font-semibold text-[#F4F4F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
               >
                 <option value="all" className="bg-[#121217]">
                   All Muscles
@@ -156,13 +165,14 @@ export function ExercisePickerSheet({
 
           <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain pr-0.5">
             {filtered.map((ex) => {
-              const isSelected = selectedIds.includes(ex.id);
+              const isSelected = selectedSet.has(ex.id);
               return (
                 <button
                   key={ex.id}
                   type="button"
+                  aria-pressed={multiSelect ? isSelected : undefined}
                   onClick={() => toggleOrPick(ex)}
-                  className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
+                  className={`content-auto flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
                     isSelected
                       ? 'border-[#3B82F6]/60 bg-[#3B82F6]/12'
                       : 'border-white/[0.06] bg-[#1B1B24]/60 hover:bg-[#1B1B24]'
@@ -185,7 +195,7 @@ export function ExercisePickerSheet({
                           : 'border-white/20 bg-transparent'
                       }`}
                     >
-                      {isSelected && <Check className="h-3.5 w-3.5" />}
+                      {isSelected && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
                     </div>
                   )}
                 </button>
@@ -213,18 +223,21 @@ export function ExercisePickerSheet({
         </div>
       </BottomSheet>
 
-      <ExerciseFormSheet
-        open={creatingCustom}
-        onClose={() => setCreatingCustom(false)}
-        onSaved={(created) => {
-          if (multiSelect) {
-            setSelectedIds((prev) => [...prev, created.id]);
-          } else {
-            onSelect([created]);
-            onClose();
-          }
-        }}
-      />
+      {creatingCustom && (
+        <ExerciseFormSheet
+          key="new"
+          open
+          onClose={() => setCreatingCustom(false)}
+          onSaved={(created) => {
+            if (multiSelect) {
+              setSelectedIds((prev) => [...prev, created.id]);
+            } else {
+              onSelect([created]);
+              onClose();
+            }
+          }}
+        />
+      )}
     </>
   );
 }

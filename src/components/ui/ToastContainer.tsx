@@ -5,19 +5,22 @@ export function ToastContainer() {
   const toasts = useAppUiStore((s) => s.toasts);
   const dismissToast = useAppUiStore((s) => s.dismissToast);
 
-  if (toasts.length === 0) return null;
-
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-[70] mx-auto flex w-full max-w-lg flex-col gap-2 px-4">
+    <div
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-[70] mx-auto flex w-full max-w-lg flex-col gap-2 px-4"
+    >
       {toasts.map((t) => {
         const tone = t.tone ?? 'info';
         const icon =
           tone === 'success' ? (
-            <CheckCircle2 className="h-4 w-4 text-[#10B981] shrink-0" />
+            <CheckCircle2 className="h-4 w-4 text-[#10B981] shrink-0" aria-hidden="true" />
           ) : tone === 'warning' || tone === 'danger' ? (
-            <AlertTriangle className="h-4 w-4 text-[#F59E0B] shrink-0" />
+            <AlertTriangle className="h-4 w-4 text-[#F59E0B] shrink-0" aria-hidden="true" />
           ) : (
-            <Info className="h-4 w-4 text-[#3B82F6] shrink-0" />
+            <Info className="h-4 w-4 text-[#3B82F6] shrink-0" aria-hidden="true" />
           );
 
         return (
@@ -32,10 +35,10 @@ export function ToastContainer() {
             <button
               type="button"
               onClick={() => dismissToast(t.id)}
-              className="text-[#8E8EA0] hover:text-[#F4F4F7] cursor-pointer"
+              className="rounded-md text-[#8E8EA0] hover:text-[#F4F4F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6] cursor-pointer"
               aria-label="Dismiss"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
         );

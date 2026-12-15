@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, Copy, FileSpreadsheet, FileUp, Sparkles, Upload } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Badge } from '../../components/ui/Badge';
 import { BottomSheet } from '../../components/ui/BottomSheet';
 import { Button } from '../../components/ui/Button';
@@ -58,6 +58,16 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
   const [mapping, setMapping] = useState<CsvColumnMapping | null>(null);
   const [suggestions, setSuggestions] = useState<ExerciseMatchSuggestion[]>([]);
   const [promptCopied, setPromptCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+  const csvTextareaId = useId();
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const deferredCsv = useDeferredValue(rawCsv);
 
   const exercises = useLiveQuery(async () => {
     const all = await db.exercises.toArray();
@@ -66,7 +76,7 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
       .sort((a, b) => a.name.localeCompare(b.name));
   }, []);
 
-  const parsedCsv = useMemo(() => parseCsvText(rawCsv), [rawCsv]);
+  const parsedCsv = useMemo(() => parseCsvText(deferredCsv), [deferredCsv]);
 
   const previewBuild = useMemo(() => {
     if (!mapping || !exercises || parsedCsv.rows.length === 0) return null;
@@ -134,7 +144,8 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
       await navigator.clipboard.writeText(ARROW_AI_EXTRACTION_PROMPT);
       setPromptCopied(true);
       pushToast('AI extraction prompt copied!', 'success');
-      setTimeout(() => setPromptCopied(false), 2500);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setPromptCopied(false), 2500);
     } catch {
       pushToast('Could not copy automatically; copy manually from below.', 'warning');
     }
@@ -238,25 +249,35 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
       maxHeightClass="max-h-[92dvh]"
     >
       <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.08] bg-[#1B1B24] p-1">
+        <div
+          role="tablist"
+          aria-label="Import format"
+          className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.08] bg-[#1B1B24] p-1"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === 'arrow_csv'}
             onClick={() => setTab('arrow_csv')}
             className={`flex h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-              tab === 'arrow_csv' ? 'bg-[#3B82F6] text-white' : 'text-[#8E8EA0]'
+              tab === 'arrow_csv' ? 'bg-[#3B82F6] text-white' : 'text-[#8E8EA0] hover:text-[#F4F4F7]'
             }`}
           >
-            <FileSpreadsheet className="h-3.5 w-3.5" />
+            <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
             Arrow / CSV
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === 'json_backup'}
             onClick={() => setTab('json_backup')}
             className={`flex h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-              tab === 'json_backup' ? 'bg-[#3B82F6] text-white' : 'text-[#8E8EA0]'
+              tab === 'json_backup'
+                ? 'bg-[#3B82F6] text-white'
+                : 'text-[#8E8EA0] hover:text-[#F4F4F7]'
             }`}
           >
-            <FileUp className="h-3.5 w-3.5" />
+            <FileUp className="h-3.5 w-3.5" aria-hidden="true" />
             JSON Backup
           </button>
         </div>
@@ -268,7 +289,7 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
               <>
                 <div className="rounded-2xl border border-[#3B82F6]/25 bg-[#3B82F6]/10 p-3.5 space-y-2.5">
                   <div className="flex items-center gap-2 text-xs font-bold text-[#60A5FA]">
-                    <Sparkles className="h-4 w-4" />
+                    <Sparkles className="h-4 w-4" aria-hidden="true" />
                     Migrating from Arrow: Workout &amp; Macro Tracker
                   </div>
                   <p className="text-xs leading-relaxed text-[#C4C4D0]">
@@ -280,12 +301,12 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
                   <Button size="sm" variant="secondary" className="w-full" onClick={handleCopyPrompt}>
                     {promptCopied ? (
                       <>
-                        <Check className="h-3.5 w-3.5 text-[#10B981]" />
+                        <Check className="h-3.5 w-3.5 text-[#10B981]" aria-hidden="true" />
                         Copied AI Extraction Prompt
                       </>
                     ) : (
                       <>
-                        <Copy className="h-3.5 w-3.5" />
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                         Copy AI Extraction Prompt
                       </>
                     )}
@@ -293,31 +314,40 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]">
+                  <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]">
                     Upload CSV File
-                  </label>
-                  <label className="flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-white/[0.18] bg-[#1B1B24]/60 text-xs font-semibold text-[#C4C4D0] hover:border-[#3B82F6]">
-                    <Upload className="h-4 w-4 text-[#3B82F6]" />
+                  </span>
+                  <label className="flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-white/[0.18] bg-[#1B1B24]/60 text-xs font-semibold text-[#C4C4D0] hover:border-[#3B82F6] focus-within:ring-2 focus-within:ring-[#3B82F6]">
+                    <Upload className="h-4 w-4 text-[#3B82F6]" aria-hidden="true" />
                     Choose .csv file
                     <input
                       type="file"
                       accept=".csv,text/csv,text/plain"
-                      onChange={(e) => void handleCsvFile(e.target.files?.[0])}
-                      className="hidden"
+                      onChange={(e) => {
+                        void handleCsvFile(e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                      className="sr-only"
                     />
                   </label>
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]">
+                  <label
+                    htmlFor={csvTextareaId}
+                    className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8EA0]"
+                  >
                     Or Paste CSV Text
                   </label>
                   <textarea
+                    id={csvTextareaId}
+                    name="rawCsv"
+                    spellCheck={false}
                     value={rawCsv}
                     onChange={(e) => setRawCsv(e.target.value)}
                     rows={5}
                     placeholder="date,workout_name,exercise,set_type,weight_kg,reps,duration_sec,rir,notes&#10;2026-10-01,Upper A,Barbell Bench Press,working,80,8,,1.5,"
-                    className="w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] p-3 font-mono text-xs text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus:outline-none"
+                    className="w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] p-3 font-mono text-xs text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
                   />
                 </div>
 
@@ -339,9 +369,12 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
                       <button
                         key={u}
                         type="button"
+                        aria-pressed={weightUnit === u}
                         onClick={() => setWeightUnit(u)}
                         className={`rounded-md px-2 py-0.5 font-bold uppercase cursor-pointer ${
-                          weightUnit === u ? 'bg-[#3B82F6] text-white' : 'bg-[#1B1B24] text-[#8E8EA0]'
+                          weightUnit === u
+                            ? 'bg-[#3B82F6] text-white'
+                            : 'bg-[#1B1B24] text-[#8E8EA0] hover:text-[#F4F4F7]'
                         }`}
                       >
                         {u}
@@ -366,15 +399,22 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
                     ] as const
                   ).map(({ key, label }) => (
                     <div key={key}>
-                      <label className="mb-1 block text-[11px] font-semibold text-[#8E8EA0]">
+                      <label
+                        htmlFor={`csv-col-${key}`}
+                        className="mb-1 block text-[11px] font-semibold text-[#8E8EA0]"
+                      >
                         {label}
                       </label>
                       <select
+                        id={`csv-col-${key}`}
+                        name={`csvCol-${key}`}
                         value={mapping[key] ?? ''}
                         onChange={(e) =>
-                          setMapping({ ...mapping, [key]: e.target.value || null })
+                          setMapping((prev) =>
+                            prev ? { ...prev, [key]: e.target.value || null } : prev,
+                          )
                         }
-                        className="h-9 w-full rounded-lg border border-white/[0.08] bg-[#1B1B24] px-2 text-xs text-[#F4F4F7] focus:outline-none"
+                        className="h-9 w-full rounded-lg border border-white/[0.08] bg-[#1B1B24] px-2 text-xs text-[#F4F4F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
                       >
                         <option value="" className="bg-[#121217]">
                           — Ignore —
@@ -434,7 +474,7 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
                   {suggestions.map((sug, idx) => (
                     <div
                       key={sug.rawName}
-                      className="rounded-xl border border-white/[0.08] bg-[#1B1B24]/60 p-2.5 space-y-1.5"
+                      className="content-auto rounded-xl border border-white/[0.08] bg-[#1B1B24]/60 p-2.5 space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate text-xs font-bold text-[#F4F4F7]">
@@ -445,6 +485,7 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
                         </Badge>
                       </div>
                       <select
+                        aria-label={`Match exercise for ${sug.rawName}`}
                         value={sug.matchedExerciseId ?? '__custom__'}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -461,7 +502,7 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
                         }}
                         className="h-8 w-full rounded-lg border border-white/[0.08] bg-[#121217] px-2 text-xs text-[#C4C4D0]"
                       >
-                        <option value="__custom__">+ Create custom exercise &ldquo;{sug.rawName}&rdquo;</option>
+                        <option value="__custom__">+ Create custom exercise “{sug.rawName}”</option>
                         {(exercises ?? []).map((ex) => (
                           <option key={ex.id} value={ex.id}>
                             {ex.name}
@@ -470,6 +511,7 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
                       </select>
                       {!sug.matchedExerciseId && (
                         <select
+                          aria-label={`Tracking mode for ${sug.rawName}`}
                           value={sug.customTrackingType}
                           onChange={(e) => {
                             const tt = e.target.value as TrackingType;
@@ -502,7 +544,7 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
                     disabled={importing || previewBuild.workouts.length === 0}
                     onClick={handleCommitCsvImport}
                   >
-                    {importing ? 'Importing...' : 'Confirm Import'}
+                    {importing ? 'Importing…' : 'Confirm Import'}
                   </Button>
                 </div>
               </div>

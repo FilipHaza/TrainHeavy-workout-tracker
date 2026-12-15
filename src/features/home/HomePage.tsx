@@ -9,8 +9,8 @@ import {
   RefreshCw,
   User,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { MuscleBodyMap } from '../../components/ui/MuscleBodyMap';
 import { db } from '../../data/db';
@@ -18,6 +18,7 @@ import { bodyWeightRepo } from '../../data/repositories/bodyWeightRepo';
 import { settingsRepo } from '../../data/repositories/settingsRepo';
 import { workoutRepo } from '../../data/repositories/workoutRepo';
 import { formatWeekRangeLabel, getWeekDays, toLocalDateKey } from '../../domain/calendar';
+import { formatShortWeekdayDateWithYear } from '../../domain/dates';
 import { calculateWorkoutTotalVolume } from '../../domain/metrics';
 import { computeWorkoutsMuscles } from '../../domain/muscles';
 import { formatDecimal, formatDuration } from '../../domain/numbers';
@@ -52,7 +53,6 @@ export function HomePage() {
   }, []);
 
   const weekDays = useMemo(() => getWeekDays(weekOffset), [weekOffset]);
-  const weekDateSet = useMemo(() => new Set(weekDays.map((d) => d.dateKey)), [weekDays]);
   const weekRangeLabel = useMemo(() => formatWeekRangeLabel(weekDays), [weekDays]);
 
   const workoutsByDay = useMemo(() => {
@@ -67,9 +67,21 @@ export function HomePage() {
   }, [completedWorkouts]);
 
   const weekWorkouts = useMemo(
-    () => (completedWorkouts ?? []).filter((w) => weekDateSet.has(toLocalDateKey(w.startedAt))),
-    [completedWorkouts, weekDateSet],
+    () => weekDays.flatMap((d) => workoutsByDay.get(d.dateKey) ?? []),
+    [weekDays, workoutsByDay],
   );
+
+  const handleEditProfile = useCallback(() => setProfileOpen(true), []);
+  const handleCloseProfile = useCallback(() => setProfileOpen(false), []);
+  const handleAddWeight = useCallback(() => {
+    setEditingWeight(null);
+    setWeightSheetOpen(true);
+  }, []);
+  const handleEditWeight = useCallback((entry: BodyWeightEntry) => {
+    setEditingWeight(entry);
+    setWeightSheetOpen(true);
+  }, []);
+  const handleCloseWeight = useCallback(() => setWeightSheetOpen(false), []);
 
   const weeklyMuscles = useMemo(() => {
     if (!exercisesMap) return null;
@@ -116,7 +128,7 @@ export function HomePage() {
       {/* Header */}
       <header className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <h1 className="truncate text-xl font-extrabold tracking-tight text-[#F4F4F7]">
+          <h1 className="text-balance truncate text-xl font-extrabold tracking-tight text-[#F4F4F7]">
             {greetingTitle}
           </h1>
           <p className="text-xs text-[#8E8EA0]">Weekly overview &amp; profile</p>
@@ -130,7 +142,7 @@ export function HomePage() {
               disabled={syncStatus === 'syncing'}
               aria-label="Sync with cloud"
               title="Sync with cloud"
-              className={`flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] bg-[#121217] cursor-pointer ${
+              className={`flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] bg-[#121217] hover:bg-[#1B1B24] cursor-pointer ${
                 syncStatus === 'synced'
                   ? 'text-[#10B981]'
                   : syncStatus === 'offline'
@@ -141,11 +153,13 @@ export function HomePage() {
               }`}
             >
               {syncStatus === 'syncing' ? (
-                <RefreshCw className="h-4 w-4 animate-spin" />
+                <span className="inline-flex motion-safe:animate-spin" aria-hidden="true">
+                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                </span>
               ) : syncStatus === 'offline' ? (
-                <CloudOff className="h-4 w-4" />
+                <CloudOff className="h-4 w-4" aria-hidden="true" />
               ) : (
-                <Cloud className="h-4 w-4" />
+                <Cloud className="h-4 w-4" aria-hidden="true" />
               )}
             </button>
           )}
@@ -153,12 +167,12 @@ export function HomePage() {
             type="button"
             onClick={() => setProfileOpen(true)}
             aria-label="Edit profile"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] bg-[#121217] text-[#C4C4D0] hover:text-[#F4F4F7] cursor-pointer"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] bg-[#121217] text-[#C4C4D0] hover:bg-[#1B1B24] hover:text-[#F4F4F7] cursor-pointer"
           >
-            <User className="h-4 w-4" />
+            <User className="h-4 w-4" aria-hidden="true" />
           </button>
           <Button size="sm" onClick={handleQuickTrain}>
-            <Flame className="h-3.5 w-3.5" />
+            <Flame className="h-3.5 w-3.5" aria-hidden="true" />
             {activeWorkout ? 'Resume' : 'Train'}
           </Button>
         </div>
@@ -166,9 +180,8 @@ export function HomePage() {
 
       {/* Summary Stats Strip */}
       <section className="grid grid-cols-3 gap-2.5">
-        <button
-          type="button"
-          onClick={() => navigate('/history')}
+        <Link
+          to="/history"
           className="rounded-2xl border border-white/[0.08] bg-[#121217] p-3 text-left hover:bg-[#16161D] cursor-pointer transition-colors"
         >
           <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E8EA0]">
@@ -178,7 +191,7 @@ export function HomePage() {
             {totalWorkouts}
           </div>
           <div className="mt-0.5 text-[10px] text-[#555568]">All-time</div>
-        </button>
+        </Link>
 
         <div className="rounded-2xl border border-white/[0.08] bg-[#121217] p-3">
           <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E8EA0]">
@@ -235,7 +248,7 @@ export function HomePage() {
                   setWeekOffset(0);
                   setSelectedDayKey(null);
                 }}
-                className="rounded-lg bg-[#3B82F6]/15 px-2.5 py-1 text-[11px] font-semibold text-[#60A5FA] cursor-pointer"
+                className="rounded-lg bg-[#3B82F6]/15 px-2.5 py-1 text-[11px] font-semibold text-[#60A5FA] hover:bg-[#3B82F6]/25 cursor-pointer"
               >
                 Today
               </button>
@@ -249,7 +262,7 @@ export function HomePage() {
               aria-label="Previous week"
               className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1B1B24] text-[#8E8EA0] hover:text-[#F4F4F7] cursor-pointer"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -260,7 +273,7 @@ export function HomePage() {
               aria-label="Next week"
               className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1B1B24] text-[#8E8EA0] hover:text-[#F4F4F7] cursor-pointer"
             >
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -275,16 +288,20 @@ export function HomePage() {
               <button
                 key={day.dateKey}
                 type="button"
+                aria-pressed={isSelected}
+                aria-label={`${formatShortWeekdayDateWithYear(day.dateKey)}${
+                  hasWorkout ? `, ${dayWorkouts.length} ${dayWorkouts.length === 1 ? 'workout' : 'workouts'}` : ', rest day'
+                }`}
                 onClick={() =>
                   setSelectedDayKey((prev) => (prev === day.dateKey ? null : day.dateKey))
                 }
                 className={`flex flex-col items-center justify-center rounded-xl py-2 transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-[#3B82F6] text-white'
+                    ? 'bg-[#3B82F6] text-white hover:bg-[#2563EB]'
                     : hasWorkout
-                      ? 'bg-[#3B82F6]/15 text-[#F4F4F7] border border-[#3B82F6]/30'
+                      ? 'bg-[#3B82F6]/15 text-[#F4F4F7] border border-[#3B82F6]/30 hover:bg-[#3B82F6]/25'
                       : day.isToday
-                        ? 'border border-white/25 bg-[#1B1B24]/60 text-[#F4F4F7]'
+                        ? 'border border-white/25 bg-[#1B1B24]/60 text-[#F4F4F7] hover:bg-[#1B1B24]'
                         : 'bg-[#1B1B24]/40 text-[#8E8EA0] hover:bg-[#1B1B24]'
                 }`}
               >
@@ -315,30 +332,29 @@ export function HomePage() {
           <div className="border-t border-white/[0.06] pt-3 space-y-2">
             {selectedDayWorkouts.length === 0 ? (
               <div className="text-center text-xs text-[#8E8EA0]">
-                Rest day ({selectedDayKey})
+                Rest day ({formatShortWeekdayDateWithYear(selectedDayKey)})
               </div>
             ) : (
               selectedDayWorkouts.map((w) => {
                 const vol = calculateWorkoutTotalVolume(w);
                 return (
-                  <button
+                  <Link
                     key={w.id}
-                    type="button"
-                    onClick={() => navigate(`/history/${w.id}`)}
+                    to={`/history/${w.id}`}
                     className="flex w-full items-center justify-between rounded-xl bg-[#1B1B24]/80 px-3 py-2.5 text-left hover:bg-[#1B1B24] cursor-pointer"
                   >
                     <div className="min-w-0">
                       <div className="truncate text-sm font-bold text-[#F4F4F7]">{w.name}</div>
                       <div className="mt-0.5 flex items-center gap-2 text-[11px] tabular-nums text-[#8E8EA0]">
                         <span className="inline-flex items-center gap-1">
-                          <Clock className="h-3 w-3" />
+                          <Clock className="h-3 w-3" aria-hidden="true" />
                           {formatDuration(w.durationSec)}
                         </span>
                         {vol > 0 && <span>· {formatDecimal(vol)} kg</span>}
                       </div>
                     </div>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-[#8E8EA0]" />
-                  </button>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-[#8E8EA0]" aria-hidden="true" />
+                  </Link>
                 );
               })
             )}
@@ -362,27 +378,24 @@ export function HomePage() {
       <BodyweightSection
         settings={settings}
         bodyWeights={bodyWeights}
-        onEditProfile={() => setProfileOpen(true)}
-        onAddWeight={() => {
-          setEditingWeight(null);
-          setWeightSheetOpen(true);
-        }}
-        onEditWeight={(entry) => {
-          setEditingWeight(entry);
-          setWeightSheetOpen(true);
-        }}
+        onEditProfile={handleEditProfile}
+        onAddWeight={handleAddWeight}
+        onEditWeight={handleEditWeight}
       />
 
-      {settings && (
-        <ProfileSheet open={profileOpen} onClose={() => setProfileOpen(false)} settings={settings} />
+      {profileOpen && settings && (
+        <ProfileSheet open onClose={handleCloseProfile} settings={settings} />
       )}
 
-      <LogWeightSheet
-        open={weightSheetOpen}
-        onClose={() => setWeightSheetOpen(false)}
-        editingEntry={editingWeight}
-        latestWeightKg={latestWeight?.weightKg ?? null}
-      />
+      {weightSheetOpen && (
+        <LogWeightSheet
+          key={editingWeight?.id ?? 'new'}
+          open
+          onClose={handleCloseWeight}
+          editingEntry={editingWeight}
+          latestWeightKg={latestWeight?.weightKg ?? null}
+        />
+      )}
     </div>
   );
 }

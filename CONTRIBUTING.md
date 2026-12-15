@@ -1,28 +1,13 @@
 # Contributing to TrainHeavy
 
-Thank you for your interest in contributing to **TrainHeavy**!
+**TrainHeavy** is a personal open-source project built and maintained primarily for my own training.
 
-## Development Setup
+## Pull Requests
 
-```bash
-git clone https://github.com/FilipHaza/TrainHeavy-workout-tracker.git
-cd TrainHeavy-workout-tracker
-npm install
-npm run dev
-```
+This repository is **not accepting external Pull Requests** at this time.
 
-## Before Opening a Pull Request
+Because TrainHeavy is licensed under the [MIT License](LICENSE), you are very welcome to **fork the repository**, customize it however you like, and host your own copy (for example on GitHub Pages with your own Firebase project).
 
-Please make sure all checks pass locally:
+## Bug Reports
 
-```bash
-npm run typecheck
-npm run test
-npm run build
-```
-
-## Guidelines
-
-- Keep domain logic pure and unit-tested under `src/domain/`.
-- Preserve offline-first behavior (IndexedDB via Dexie.js) and mobile-first ergonomics (16px inputs on touch devices, `44px+` touch targets).
-- Never commit `.env` files, API keys, or personal data.
+If you notice a bug in the live app, feel free to open a [Bug Report](.github/ISSUE_TEMPLATE/bug_report.md) with reproduction steps and your device/browser details.

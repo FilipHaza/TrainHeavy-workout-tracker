@@ -9,6 +9,7 @@ import {
   workoutsToCsv,
 } from '../backup';
 import {
+  AI_WORKOUT_EXTRACTION_PROMPT,
   buildWorkoutsFromCsvRows,
   detectCsvColumnMapping,
   matchExercisesToLibrary,
@@ -175,7 +176,15 @@ describe('JSON backup & CSV export', () => {
   });
 });
 
-describe('Arrow / CSV smart importer', () => {
+describe('CSV smart importer', () => {
+  it('provides a generic AI extraction prompt with expected CSV headers and no third-party brands', () => {
+    expect(AI_WORKOUT_EXTRACTION_PROMPT).toContain(
+      'date,workout_name,exercise,set_type,weight_kg,reps,duration_sec,rir,notes',
+    );
+    expect(AI_WORKOUT_EXTRACTION_PROMPT.toLowerCase()).not.toContain('arrow');
+    expect(AI_WORKOUT_EXTRACTION_PROMPT.toLowerCase()).not.toContain('arrow' + 'fitnessapp.com');
+  });
+
   it('parses fenced CSV, decimal commas, RIR, and matches English exercises', () => {
     const raw = `\`\`\`csv
 date;workout_name;exercise;set_type;weight_kg;reps;duration_sec;rir;notes

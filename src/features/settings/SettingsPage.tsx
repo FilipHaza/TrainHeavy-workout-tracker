@@ -20,6 +20,7 @@ import { getPersistentStorageStatus, isWakeLockSupported } from '../../lib/pwa';
 import { useAppUiStore } from '../../stores/useAppUiStore';
 import { useRestTimerStore } from '../../stores/useRestTimerStore';
 import { CloudSyncCard } from './CloudSyncCard';
+import { LegalAboutCard } from './LegalAboutCard';
 const ImportModal = lazy(() =>
   import('./ImportModal').then((m) => ({ default: m.ImportModal })),
 );
@@ -309,7 +310,7 @@ export function SettingsPage() {
           </Button>
           <Button variant="secondary" className="w-full" onClick={() => setImportOpen(true)}>
             <Upload className="h-4 w-4 text-[#38BDF8]" aria-hidden="true" />
-            Import from Arrow / CSV / JSON
+            Import Workouts (CSV / JSON)
           </Button>
         </div>
       </section>
@@ -343,13 +344,16 @@ export function SettingsPage() {
         </div>
 
         <div className="flex items-center justify-between pt-1 text-[11px] text-[#555568]">
-          <span>TrainHeavy PWA v1.0.0</span>
+          <span>TrainHeavy PWA v{__APP_VERSION__}</span>
           <span className="inline-flex items-center gap-1">
             <Download className="h-3 w-3" aria-hidden="true" />
             Metric (kg) · Local IndexedDB
           </span>
         </div>
       </section>
+
+      {/* About, Privacy & Open-Source Licenses */}
+      <LegalAboutCard />
 
       {importOpen ? (
         <Suspense fallback={null}>

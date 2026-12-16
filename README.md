@@ -42,9 +42,9 @@ Offline-first, mobile-first **PWA workout tracker** for gym strength training an
 - **History, Progress Charts & PR Engine**:
   - Monthly calendar + chronological workout history with quick delete and inline post-workout editing.
   - Automatic PR detection (skipping warm-ups, lower-is-better for assisted bodyweight, no meaningless Epley 1RM for bodyweight/duration exercises).
-- **Backup & Arrow Migration**:
+- **Backup & CSV Migration**:
   - 1-tap Web Share / download JSON backup (merge or replace restore with schema validation) and RFC 4180 CSV export (with formula-injection protection).
-  - Smart CSV/Arrow importer with column mapping and AI screenshot extraction prompt.
+  - Smart CSV importer with column mapping and an AI screenshot-to-CSV extraction prompt for migrating from other workout trackers.
 
 ## Optional Cloud Sync: How to Pair with Firebase (~3 min)
 
@@ -85,8 +85,14 @@ Pushes to `main` automatically run typecheck, Vitest unit tests, production buil
 
 The build outputs a pure static SPA in `dist/` and also includes SPA routing configs for Vercel (`vercel.json`) and Cloudflare Pages / Netlify (`public/_redirects`).
 
+## Privacy & Disclaimer
+
+- **Privacy:** TrainHeavy stores your workouts, templates, exercises, and bodyweight logs locally in browser IndexedDB with zero analytics, advertising, or tracking cookies. Static hosting is provided by GitHub Pages, and optional Cloud Sync connects only to a Firebase project you explicitly configure.
+- **Disclaimer:** TrainHeavy is a free personal workout tracker provided "as is" under the MIT License without warranties of any kind. It does not provide medical, health, or professional training advice, and you are responsible for exercising safely and backing up your local data.
+
 ## License & Attribution
 
-Licensed under the [MIT License](LICENSE).
+Licensed under the [MIT License](LICENSE). Third-party attributions and full license texts are documented in [NOTICE](NOTICE) and [public/THIRD_PARTY_LICENSES.txt](public/THIRD_PARTY_LICENSES.txt).
 
-Anatomical SVG body map paths are powered by [body-muscles](https://github.com/vulovix/body-muscles) (Apache-2.0, Copyright 2024 Ivan Vulović).
+- **Anatomical SVG body maps:** powered by [body-muscles](https://github.com/vulovix/body-muscles) (Apache-2.0, Copyright 2024 Ivan Vulović); compound SVG paths are split into individual segments at runtime in [`src/domain/bodyPaths.ts`](src/domain/bodyPaths.ts).
+- **Typography:** Inter Variable via [`@fontsource-variable/inter`](https://github.com/fontsource/fontsource) (SIL OFL-1.1, Copyright 2016 The Inter Project Authors).

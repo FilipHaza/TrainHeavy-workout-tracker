@@ -1,0 +1,57 @@
+TrainHeavy
+Copyright (c) 2026 Filip Haza
+Licensed under the MIT License (see LICENSE).
+
+================================================================================
+THIRD-PARTY NOTICES AND ATTRIBUTIONS
+================================================================================
+
+1. Body Muscles (Apache-2.0)
+--------------------------------------------------------------------------------
+Body Muscles
+Copyright 2024 Ivan Vulović
+
+This product includes software developed by Ivan Vulović.
+https://github.com/vulovix/body-muscles
+
+Modifications Notice (Apache License 2.0, Section 4(b)):
+TrainHeavy imports anatomical SVG muscle definitions from `body-muscles`,
+splits compound SVG `<path>` strings into individual absolute-coordinate
+subpaths at runtime in `src/domain/bodyPaths.ts`, and maps those segments to
+TrainHeavy's 18-muscle taxonomy in `src/domain/muscles.ts`.
+
+2. Dexie.js (Apache-2.0)
+--------------------------------------------------------------------------------
+Dexie.js
+Copyright (c) 2014-2017 David Fahlander
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+3. Other Bundled Production Dependencies
+--------------------------------------------------------------------------------
+- @fontsource-variable/inter — SIL Open Font License 1.1
+  Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
+- dexie-react-hooks — Apache License 2.0
+  Copyright (c) David Fahlander / Dexie.js Contributors
+- firebase (Firebase JS SDK) — Apache License 2.0
+  Copyright Google LLC (https://firebase.google.com/)
+- lucide-react — ISC License
+  Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part
+  of Feather (MIT). All other copyright (c) for Lucide are held by Lucide
+  Contributors 2022.
+- react & react-dom — MIT License
+  Copyright (c) Meta Platforms, Inc. and affiliates.
+- react-router-dom — MIT License
+  Copyright (c) React Training LLC 2015-2019, Remix Software Inc. 2020-2021,
+  Shopify Inc. 2022-2023
+- recharts — MIT License
+  Copyright (c) 2015-present recharts
+- zustand — MIT License
+  Copyright (c) 2019 Paul Henschel
+
+Full license texts for bundled dependencies are available in
+public/THIRD_PARTY_LICENSES.txt (served at /THIRD_PARTY_LICENSES.txt).

@@ -10,7 +10,7 @@ import type {
   WorkoutSet,
 } from './types';
 
-export const ARROW_AI_EXTRACTION_PROMPT = `Extract all workouts from the attached screenshots of Arrow (Workout & Macro Tracker) into clean CSV format with these exact column headers:
+export const AI_WORKOUT_EXTRACTION_PROMPT = `Extract all workouts from the attached workout tracker screenshots into clean CSV format with these exact column headers:
 date,workout_name,exercise,set_type,weight_kg,reps,duration_sec,rir,notes
 
 Rules:

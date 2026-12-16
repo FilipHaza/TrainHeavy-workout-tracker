@@ -12,7 +12,7 @@ import {
   type BackupValidationResult,
 } from '../../domain/backup';
 import {
-  ARROW_AI_EXTRACTION_PROMPT,
+  AI_WORKOUT_EXTRACTION_PROMPT,
   buildWorkoutsFromCsvRows,
   detectCsvColumnMapping,
   matchExercisesToLibrary,
@@ -30,7 +30,7 @@ interface ImportModalProps {
   onClose: () => void;
 }
 
-type ImportTab = 'arrow_csv' | 'json_backup';
+type ImportTab = 'csv' | 'json_backup';
 
 const TRACKING_TYPES: TrackingType[] = [
   'weight_reps',
@@ -44,14 +44,14 @@ const TRACKING_TYPES: TrackingType[] = [
 export function ImportModal({ open, onClose }: ImportModalProps) {
   const pushToast = useAppUiStore((s) => s.pushToast);
 
-  const [tab, setTab] = useState<ImportTab>('arrow_csv');
+  const [tab, setTab] = useState<ImportTab>('csv');
 
   // JSON Backup state
   const [jsonValidation, setJsonValidation] = useState<BackupValidationResult | null>(null);
   const [jsonMode, setJsonMode] = useState<'merge' | 'replace'>('merge');
   const [importing, setImporting] = useState(false);
 
-  // CSV / Arrow state
+  // CSV state
   const [rawCsv, setRawCsv] = useState('');
   const [csvStep, setCsvStep] = useState<'input' | 'map' | 'preview'>('input');
   const [weightUnit, setWeightUnit] = useState<'kg' | 'lbs'>('kg');
@@ -141,7 +141,7 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
 
   const handleCopyPrompt = async () => {
     try {
-      await navigator.clipboard.writeText(ARROW_AI_EXTRACTION_PROMPT);
+      await navigator.clipboard.writeText(AI_WORKOUT_EXTRACTION_PROMPT);
       setPromptCopied(true);
       pushToast('AI extraction prompt copied!', 'success');
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
@@ -245,7 +245,7 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
       open={open}
       onClose={handleClose}
       title="Import Data"
-      subtitle="Restore JSON backup or import from Arrow / CSV"
+      subtitle="Restore JSON backup or import workouts from CSV"
       maxHeightClass="max-h-[92dvh]"
     >
       <div className="space-y-4">
@@ -257,14 +257,14 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
           <button
             type="button"
             role="tab"
-            aria-selected={tab === 'arrow_csv'}
-            onClick={() => setTab('arrow_csv')}
+            aria-selected={tab === 'csv'}
+            onClick={() => setTab('csv')}
             className={`flex h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-              tab === 'arrow_csv' ? 'bg-[#3B82F6] text-white' : 'text-[#8E8EA0] hover:text-[#F4F4F7]'
+              tab === 'csv' ? 'bg-[#3B82F6] text-white' : 'text-[#8E8EA0] hover:text-[#F4F4F7]'
             }`}
           >
             <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
-            Arrow / CSV
+            CSV / AI Import
           </button>
           <button
             type="button"
@@ -282,21 +282,21 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
           </button>
         </div>
 
-        {/* TAB 1: ARROW / CSV */}
-        {tab === 'arrow_csv' && (
+        {/* TAB 1: CSV / AI IMPORT */}
+        {tab === 'csv' && (
           <div className="space-y-4">
             {csvStep === 'input' && (
               <>
                 <div className="rounded-2xl border border-[#3B82F6]/25 bg-[#3B82F6]/10 p-3.5 space-y-2.5">
                   <div className="flex items-center gap-2 text-xs font-bold text-[#60A5FA]">
                     <Sparkles className="h-4 w-4" aria-hidden="true" />
-                    Migrating from Arrow: Workout &amp; Macro Tracker
+                    Migrating from another workout app?
                   </div>
                   <p className="text-xs leading-relaxed text-[#C4C4D0]">
-                    Arrow has no direct CSV export button yet. You can either request your data from{' '}
-                    <span className="font-semibold text-[#F4F4F7]">support@arrowfitnessapp.com</span>{' '}
-                    or upload screenshots of your Arrow workouts to ChatGPT/Gemini/Claude using our
-                    ready-made extraction prompt and paste the CSV below:
+                    Export your workout history as CSV from your previous app and upload or paste it
+                    below. If your app does not offer direct CSV export, copy the prompt below and
+                    ask your preferred AI assistant to convert screenshots of your own workout logs
+                    into CSV:
                   </p>
                   <Button size="sm" variant="secondary" className="w-full" onClick={handleCopyPrompt}>
                     {promptCopied ? (

@@ -6,13 +6,18 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { MuscleBodyMap, MuscleBodyMini } from '../../components/ui/MuscleBodyMap';
 import { db } from '../../data/db';
+import { settingsRepo } from '../../data/repositories/settingsRepo';
 import { templateRepo } from '../../data/repositories/templateRepo';
 import { workoutRepo } from '../../data/repositories/workoutRepo';
+import { toLocalDateKey } from '../../domain/calendar';
 import { computeTemplateMuscles } from '../../domain/muscles';
+import { createDefaultWeeklyRoutine } from '../../domain/routine';
 import { formatShortDate } from '../../domain/dates';
 import { MUSCLE_LABELS, type Template } from '../../domain/types';
 import { useAppUiStore } from '../../stores/useAppUiStore';
 import { TemplateEditorSheet } from '../templates/TemplateEditorSheet';
+import { RoutineEditorSheet } from './RoutineEditorSheet';
+import { WeeklyRoutineCard } from './WeeklyRoutineCard';
 
 export function TrainPage() {
   const pushToast = useAppUiStore((s) => s.pushToast);
@@ -23,6 +28,15 @@ export function TrainPage() {
   const [menuTemplateId, setMenuTemplateId] = useState<string | null>(null);
   const [deletingTemplate, setDeletingTemplate] = useState<Template | null>(null);
   const [expandedMapId, setExpandedMapId] = useState<string | null>(null);
+  const [routineEditorOpen, setRoutineEditorOpen] = useState(false);
+
+  const settings = useLiveQuery(async () => settingsRepo.get(), []);
+  const completedWorkouts = useLiveQuery(async () => workoutRepo.listCompleted(), []);
+
+  const completedDateKeys = useMemo(
+    () => new Set((completedWorkouts ?? []).map((w) => toLocalDateKey(w.startedAt))),
+    [completedWorkouts],
+  );
 
   const activeWorkout = useLiveQuery(async () => {
     return workoutRepo.getActiveWorkout();
@@ -100,6 +114,21 @@ export function TrainPage() {
           </span>
         </Button>
       </section>
+
+      {settings && (
+        <WeeklyRoutineCard
+          settings={settings}
+          templates={templates ?? []}
+          onOpenEditor={() => setRoutineEditorOpen(true)}
+          onQuickToggle={(nextEnabled) => {
+            const base = settings.weeklyRoutine ?? createDefaultWeeklyRoutine();
+            void settingsRepo.saveWeeklyRoutine(
+              { ...base, enabled: nextEnabled },
+              completedDateKeys,
+            );
+          }}
+        />
+      )}
 
       <section className="space-y-3">
         <div className="flex items-center justify-between">
@@ -305,6 +334,16 @@ export function TrainPage() {
           onClose={() => setEditorOpen(false)}
           editingTemplate={editingTemplate}
           exercisesMap={exercisesMap}
+        />
+      )}
+
+      {routineEditorOpen && settings && (
+        <RoutineEditorSheet
+          open
+          onClose={() => setRoutineEditorOpen(false)}
+          settings={settings}
+          templates={templates ?? []}
+          completedDateKeys={completedDateKeys}
         />
       )}
 

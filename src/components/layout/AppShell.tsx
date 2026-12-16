@@ -38,6 +38,7 @@ export function AppShell() {
     let mounted = true;
     void (async () => {
       await ensureDatabaseSeeded();
+      await settingsRepo.materializeRestDays();
       void requestPersistentStorage();
       const s = await settingsRepo.get();
       syncTimerPrefs({

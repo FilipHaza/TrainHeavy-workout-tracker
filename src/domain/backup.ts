@@ -7,6 +7,8 @@ import type {
   Equipment,
   Exercise,
   ExerciseCategory,
+  RestDayRecord,
+  RoutineDaySlot,
   Settings,
   SetSide,
   SetType,
@@ -14,6 +16,7 @@ import type {
   TemplateExercise,
   TemplateSetBlueprint,
   TrackingType,
+  WeeklyRoutine,
   Workout,
   WorkoutExercise,
   WorkoutSet,
@@ -293,6 +296,55 @@ function sanitizeBodyWeightEntry(raw: unknown): BodyWeightEntry | null {
   };
 }
 
+function sanitizeWeeklyRoutine(raw: unknown): WeeklyRoutine | undefined {
+  if (!isRecord(raw)) return undefined;
+  if (typeof raw.enabled !== 'boolean') return undefined;
+  if (!Array.isArray(raw.days) || raw.days.length !== 7) return undefined;
+
+  const days: RoutineDaySlot[] = [];
+  for (const slot of raw.days) {
+    if (!isRecord(slot)) return undefined;
+    if (slot.kind === 'rest') {
+      days.push({ kind: 'rest' });
+    } else if (slot.kind === 'workout') {
+      days.push({
+        kind: 'workout',
+        templateId: isNullableString(slot.templateId) ? slot.templateId : null,
+      });
+    } else {
+      return undefined;
+    }
+  }
+
+  const lastEvaluatedDate =
+    typeof raw.lastEvaluatedDate === 'string' && ISO_DATE_RE.test(raw.lastEvaluatedDate)
+      ? raw.lastEvaluatedDate
+      : null;
+
+  return {
+    enabled: raw.enabled,
+    days: days as WeeklyRoutine['days'],
+    lastEvaluatedDate,
+  };
+}
+
+function sanitizeRestDayLog(raw: unknown): Record<string, RestDayRecord> | undefined {
+  if (!isRecord(raw)) return undefined;
+  const out: Record<string, RestDayRecord> = {};
+  for (const [dateKey, val] of Object.entries(raw)) {
+    if (!ISO_DATE_RE.test(dateKey) || !isRecord(val)) continue;
+    if (typeof val.active !== 'boolean') continue;
+    if (val.source !== 'manual' && val.source !== 'routine') continue;
+    if (typeof val.updatedAt !== 'string') continue;
+    out[dateKey] = {
+      active: val.active,
+      source: val.source,
+      updatedAt: val.updatedAt,
+    };
+  }
+  return out;
+}
+
 /**
  * Whitelists and validates Settings fields from an untrusted backup payload.
  */
@@ -325,6 +377,13 @@ export function sanitizeBackupSettings(raw: unknown): Settings {
       ? Math.round(rec.targetWeightKg * 100) / 100
       : null;
 
+  const weeklyRoutine = sanitizeWeeklyRoutine(rec.weeklyRoutine);
+  const weeklyGoalWorkouts =
+    typeof rec.weeklyGoalWorkouts === 'number' && Number.isFinite(rec.weeklyGoalWorkouts)
+      ? Math.min(7, Math.max(1, Math.round(rec.weeklyGoalWorkouts)))
+      : undefined;
+  const restDayLog = sanitizeRestDayLog(rec.restDayLog);
+
   return {
     id: 'app',
     effortScale: rec.effortScale === 'rir' ? 'rir' : 'rpe',
@@ -344,6 +403,9 @@ export function sanitizeBackupSettings(raw: unknown): Settings {
       typeof rec.muscleTaxonomyVersion === 'number' && Number.isFinite(rec.muscleTaxonomyVersion)
         ? Math.round(rec.muscleTaxonomyVersion)
         : undefined,
+    ...(weeklyRoutine !== undefined ? { weeklyRoutine } : {}),
+    ...(weeklyGoalWorkouts !== undefined ? { weeklyGoalWorkouts } : {}),
+    ...(restDayLog !== undefined ? { restDayLog } : {}),
     updatedAt: typeof rec.updatedAt === 'string' ? rec.updatedAt : new Date().toISOString(),
   };
 }

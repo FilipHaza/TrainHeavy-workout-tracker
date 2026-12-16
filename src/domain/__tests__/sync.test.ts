@@ -99,12 +99,27 @@ describe('Cloud Sync pure domain helpers', () => {
     expect(mergedFromNewerRemote.hasSeededDefaults).toBe(true);
     expect(mergedFromNewerRemote.muscleTaxonomyVersion).toBe(3);
 
-    // Older remote should NOT overwrite newer local
-    const keptLocal = mergeSyncedSettings(local, {
+    // Older remote should NOT overwrite newer local profile fields,
+    // BUT per-date newer restDayLog entries MUST still merge via LWW
+    const localWithRest = {
+      ...local,
+      restDayLog: {
+        '2026-12-10': { active: true, source: 'manual' as const, updatedAt: '2026-12-10T10:00:00.000Z' },
+        '2026-12-11': { active: false, source: 'manual' as const, updatedAt: '2026-12-12T10:00:00.000Z' },
+      },
+    };
+    const keptLocal = mergeSyncedSettings(localWithRest, {
       profileName: 'Stale',
       updatedAt: '2026-12-13T08:00:00.000Z',
+      restDayLog: {
+        '2026-12-11': { active: true, source: 'manual', updatedAt: '2026-12-11T10:00:00.000Z' },
+        '2026-12-12': { active: true, source: 'routine', updatedAt: '2026-12-13T09:00:00.000Z' },
+      },
     });
     expect(keptLocal.profileName).toBe('Old Name');
+    expect(keptLocal.restDayLog?.['2026-12-10']?.active).toBe(true);
+    expect(keptLocal.restDayLog?.['2026-12-11']?.active).toBe(false); // local 12-12 beats remote 12-11
+    expect(keptLocal.restDayLog?.['2026-12-12']?.active).toBe(true); // remote 12-12 added
   });
 
   it('validates Firebase Web App config objects', () => {

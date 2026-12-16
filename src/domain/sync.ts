@@ -1,6 +1,6 @@
 import { SEED_EPOCH } from '../data/seedExercises';
 import { sanitizeBackupSettings } from './backup';
-import type { Exercise, Settings, Workout } from './types';
+import type { Exercise, RestDayRecord, Settings, Workout } from './types';
 
 export const SYNC_SCHEMA_VERSION = 2;
 
@@ -68,14 +68,55 @@ export function resolveLwwRecord<T extends { updatedAt: string }>(
 }
 
 /**
+ * Per-date Last-Write-Wins merge for `restDayLog` so offline edits on multiple devices
+ * never clobber one another even if another settings field was modified later.
+ */
+export function mergeRestDayLogs(
+  localLog?: Record<string, RestDayRecord>,
+  remoteLog?: Record<string, RestDayRecord>,
+): { merged: Record<string, RestDayRecord>; changedFromLocal: boolean } {
+  const local = localLog ?? {};
+  const remote = remoteLog ?? {};
+  const merged: Record<string, RestDayRecord> = { ...local };
+  let changedFromLocal = false;
+
+  for (const [dateKey, remoteRec] of Object.entries(remote)) {
+    const localRec = local[dateKey];
+    if (!localRec || toTimestampMs(remoteRec.updatedAt) >= toTimestampMs(localRec.updatedAt)) {
+      if (
+        !localRec ||
+        localRec.active !== remoteRec.active ||
+        localRec.source !== remoteRec.source ||
+        localRec.updatedAt !== remoteRec.updatedAt
+      ) {
+        changedFromLocal = true;
+      }
+      merged[dateKey] = remoteRec;
+    }
+  }
+
+  return { merged, changedFromLocal };
+}
+
+/**
  * Merges synced profile & training preference fields from remote settings while preserving
  * device-local metadata such as `hasSeededDefaults` and `muscleTaxonomyVersion`.
+ * `restDayLog` is always merged per-date via LWW regardless of which Settings doc won.
  */
 export function mergeSyncedSettings(local: Settings, remoteRaw: unknown): Settings {
   const remote = sanitizeBackupSettings(remoteRaw);
+  const { merged: mergedRestDayLog, changedFromLocal } = mergeRestDayLogs(
+    local.restDayLog,
+    remote.restDayLog,
+  );
+
   const winner = resolveLwwRecord(local, remote);
   if (winner === 'local') {
-    return local;
+    if (!changedFromLocal) return local;
+    return {
+      ...local,
+      restDayLog: mergedRestDayLog,
+    };
   }
 
   return {
@@ -88,6 +129,9 @@ export function mergeSyncedSettings(local: Settings, remoteRaw: unknown): Settin
     profileName: remote.profileName,
     heightCm: remote.heightCm,
     targetWeightKg: remote.targetWeightKg,
+    weeklyRoutine: remote.weeklyRoutine ?? local.weeklyRoutine,
+    weeklyGoalWorkouts: remote.weeklyGoalWorkouts ?? local.weeklyGoalWorkouts,
+    restDayLog: mergedRestDayLog,
     updatedAt: remote.updatedAt,
   };
 }

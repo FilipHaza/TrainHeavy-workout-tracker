@@ -6,6 +6,8 @@ import {
   Cloud,
   CloudOff,
   Flame,
+  Moon,
+  Play,
   RefreshCw,
   User,
 } from 'lucide-react';
@@ -16,12 +18,19 @@ import { MuscleBodyMap } from '../../components/ui/MuscleBodyMap';
 import { db } from '../../data/db';
 import { bodyWeightRepo } from '../../data/repositories/bodyWeightRepo';
 import { settingsRepo } from '../../data/repositories/settingsRepo';
+import { templateRepo } from '../../data/repositories/templateRepo';
 import { workoutRepo } from '../../data/repositories/workoutRepo';
 import { formatWeekRangeLabel, getWeekDays, toLocalDateKey } from '../../domain/calendar';
 import { formatShortWeekdayDateWithYear } from '../../domain/dates';
 import { calculateWorkoutTotalVolume } from '../../domain/metrics';
 import { computeWorkoutsMuscles } from '../../domain/muscles';
 import { formatDecimal, formatDuration } from '../../domain/numbers';
+import {
+  computeStreakStats,
+  getDayPlan,
+  getEffectiveWeeklyGoal,
+  isEffectiveRestDay,
+} from '../../domain/routine';
 import type { BodyWeightEntry, Workout } from '../../domain/types';
 import { useAppUiStore } from '../../stores/useAppUiStore';
 import { useSyncStore } from '../../stores/useSyncStore';
@@ -46,12 +55,19 @@ export function HomePage() {
   const settings = useLiveQuery(async () => settingsRepo.get(), []);
   const activeWorkout = useLiveQuery(async () => workoutRepo.getActiveWorkout(), []);
   const completedWorkouts = useLiveQuery(async () => workoutRepo.listCompleted(), []);
+  const templates = useLiveQuery(async () => templateRepo.list(), []);
   const bodyWeights = useLiveQuery(async () => bodyWeightRepo.list(), []);
   const exercisesMap = useLiveQuery(async () => {
     const all = await db.exercises.toArray();
     return new Map(all.map((e) => [e.id, e]));
   }, []);
 
+  const templatesById = useMemo(
+    () => new Map((templates ?? []).map((t) => [t.id, t])),
+    [templates],
+  );
+
+  const todayKey = toLocalDateKey(new Date());
   const weekDays = useMemo(() => getWeekDays(weekOffset), [weekOffset]);
   const weekRangeLabel = useMemo(() => formatWeekRangeLabel(weekDays), [weekDays]);
 
@@ -65,6 +81,64 @@ export function HomePage() {
     }
     return map;
   }, [completedWorkouts]);
+
+  const completedDateKeys = useMemo(
+    () => new Set(workoutsByDay.keys()),
+    [workoutsByDay],
+  );
+
+  const streakStats = useMemo(() => {
+    if (!settings) {
+      return {
+        currentStreak: 0,
+        longestStreak: 0,
+        isRestBridgedToday: false,
+        weeklyCompleted: 0,
+        weeklyGoal: 3,
+        weeklyStreak: 0,
+        avgWorkoutsPerWeek: 0,
+      };
+    }
+    return computeStreakStats({
+      completedWorkouts: completedWorkouts ?? [],
+      settings,
+      todayKey,
+    });
+  }, [completedWorkouts, settings, todayKey]);
+
+  const weeklyGoal = settings ? getEffectiveWeeklyGoal(settings) : 3;
+
+  const todayPlan = useMemo(
+    () =>
+      getDayPlan(todayKey, {
+        completedDateKeys,
+        restDayLog: settings?.restDayLog,
+        routine: settings?.weeklyRoutine,
+        templatesById,
+        todayKey,
+      }),
+    [todayKey, completedDateKeys, settings?.restDayLog, settings?.weeklyRoutine, templatesById],
+  );
+
+  const selectedDayPlan = useMemo(() => {
+    if (!selectedDayKey) return null;
+    return getDayPlan(selectedDayKey, {
+      completedDateKeys,
+      restDayLog: settings?.restDayLog,
+      routine: settings?.weeklyRoutine,
+      templatesById,
+      todayKey,
+    });
+  }, [selectedDayKey, completedDateKeys, settings?.restDayLog, settings?.weeklyRoutine, templatesById, todayKey]);
+
+  const isSelectedEffectiveRest = useMemo(() => {
+    if (!selectedDayKey) return false;
+    return isEffectiveRestDay(selectedDayKey, {
+      restDayLog: settings?.restDayLog,
+      routine: settings?.weeklyRoutine,
+      todayKey,
+    });
+  }, [selectedDayKey, settings?.restDayLog, settings?.weeklyRoutine, todayKey]);
 
   const weekWorkouts = useMemo(
     () => weekDays.flatMap((d) => workoutsByDay.get(d.dateKey) ?? []),
@@ -108,6 +182,24 @@ export function HomePage() {
     } else {
       navigate('/train');
     }
+  };
+
+  const handleStartScheduledTemplate = async (templateId: string | null) => {
+    if (activeWorkout) {
+      setWorkoutMinimized(false);
+      return;
+    }
+    if (templateId) {
+      await workoutRepo.startFromTemplate(templateId);
+      setWorkoutMinimized(false);
+    } else {
+      navigate('/train');
+    }
+  };
+
+  const handleToggleManualRestDay = async (dateKey: string, nextActive: boolean) => {
+    await settingsRepo.setManualRestDay(dateKey, nextActive);
+    pushToast(nextActive ? 'Marked as rest day.' : 'Rest day removed.', 'info');
   };
 
   const handleQuickSync = async () => {
@@ -178,19 +270,131 @@ export function HomePage() {
         </div>
       </header>
 
+      {/* Today's Plan Strip */}
+      {(() => {
+        const todayWorkouts = workoutsByDay.get(todayKey) ?? [];
+        if (activeWorkout) {
+          return (
+            <section className="flex items-center justify-between gap-3 rounded-2xl border border-[#3B82F6]/35 bg-[#3B82F6]/10 px-4 py-3">
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#60A5FA]">
+                  In Progress
+                </div>
+                <div className="truncate text-sm font-bold text-[#F4F4F7]">{activeWorkout.name}</div>
+              </div>
+              <Button size="sm" onClick={() => setWorkoutMinimized(false)}>
+                Resume
+              </Button>
+            </section>
+          );
+        }
+        if (todayWorkouts.length > 0) {
+          return (
+            <section className="flex items-center justify-between gap-3 rounded-2xl border border-[#10B981]/30 bg-[#10B981]/10 px-4 py-3">
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#34D399]">
+                  Done Today
+                </div>
+                <div className="truncate text-sm font-bold text-[#F4F4F7]">
+                  {todayWorkouts[0].name}
+                </div>
+              </div>
+              <Button size="sm" variant="secondary" onClick={handleQuickTrain}>
+                Train
+              </Button>
+            </section>
+          );
+        }
+        if (todayPlan.status === 'workout_scheduled') {
+          return (
+            <section className="flex items-center justify-between gap-2 rounded-2xl border border-[#3B82F6]/30 bg-[#121217] px-4 py-3">
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#60A5FA]">
+                  Today&apos;s Plan
+                </div>
+                <div className="truncate text-sm font-bold text-[#F4F4F7]">
+                  {todayPlan.template?.name ?? 'Any Workout'}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void handleToggleManualRestDay(todayKey, true)}
+                >
+                  <Moon className="h-3.5 w-3.5" aria-hidden="true" />
+                  Rest
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => void handleStartScheduledTemplate(todayPlan.templateId)}
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                  Train
+                </Button>
+              </div>
+            </section>
+          );
+        }
+        if (todayPlan.status === 'rest_logged' || todayPlan.status === 'rest_scheduled') {
+          return (
+            <section className="flex items-center justify-between gap-3 rounded-2xl border border-[#F59E0B]/25 bg-[#121217] px-4 py-3">
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#FBBF24]">
+                  Today · {todayPlan.isManualRest ? 'Logged' : 'Scheduled'}
+                </div>
+                <div className="truncate text-sm font-bold text-[#F4F4F7]">Rest Day</div>
+              </div>
+              <Button size="sm" variant="secondary" onClick={handleQuickTrain}>
+                Train
+              </Button>
+            </section>
+          );
+        }
+        return (
+          <section className="flex items-center justify-between gap-2 rounded-2xl border border-white/[0.08] bg-[#121217] px-4 py-3">
+            <div className="min-w-0">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E8EA0]">
+                Today
+              </div>
+              <div className="truncate text-sm font-bold text-[#F4F4F7]">Ready to train</div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => void handleToggleManualRestDay(todayKey, true)}
+              >
+                <Moon className="h-3.5 w-3.5" aria-hidden="true" />
+                Rest
+              </Button>
+              <Button size="sm" onClick={handleQuickTrain}>
+                Train
+              </Button>
+            </div>
+          </section>
+        );
+      })()}
+
       {/* Summary Stats Strip */}
       <section className="grid grid-cols-3 gap-2.5">
         <Link
-          to="/history"
+          to="/history?tab=analytics"
           className="rounded-2xl border border-white/[0.08] bg-[#121217] p-3 text-left hover:bg-[#16161D] cursor-pointer transition-colors"
         >
-          <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E8EA0]">
-            Total Workouts
+          <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#8E8EA0]">
+            <Flame className="h-3 w-3 text-[#F59E0B]" aria-hidden="true" />
+            Streak
           </div>
           <div className="mt-1 text-xl font-extrabold tabular-nums text-[#F4F4F7]">
-            {totalWorkouts}
+            {streakStats.currentStreak}
+            <span className="ml-0.5 text-xs font-semibold text-[#8E8EA0]">d</span>
           </div>
-          <div className="mt-0.5 text-[10px] text-[#555568]">All-time</div>
+          <div className="mt-0.5 truncate text-[10px] text-[#8E8EA0]">
+            {streakStats.isRestBridgedToday
+              ? 'Rest day bridged'
+              : `Best: ${streakStats.longestStreak}d`}
+          </div>
         </Link>
 
         <div className="rounded-2xl border border-white/[0.08] bg-[#121217] p-3">
@@ -199,10 +403,17 @@ export function HomePage() {
           </div>
           <div className="mt-1 text-xl font-extrabold tabular-nums text-[#3B82F6]">
             {weekWorkouts.length}
+            <span className="text-xs font-semibold text-[#8E8EA0]"> / {weeklyGoal}</span>
           </div>
-          <div className="mt-0.5 text-[10px] text-[#555568]">
-            {weekWorkouts.length === 1 ? 'session' : 'sessions'}
+          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
+            <div
+              className={`h-full rounded-full transition-all ${
+                weekWorkouts.length >= weeklyGoal ? 'bg-[#10B981]' : 'bg-[#3B82F6]'
+              }`}
+              style={{ width: `${Math.min(100, Math.round((weekWorkouts.length / weeklyGoal) * 100))}%` }}
+            />
           </div>
+          <div className="mt-1 text-[10px] text-[#555568]">Total: {totalWorkouts}</div>
         </div>
 
         <button
@@ -283,15 +494,30 @@ export function HomePage() {
             const dayWorkouts = workoutsByDay.get(day.dateKey) ?? [];
             const hasWorkout = dayWorkouts.length > 0;
             const isSelected = selectedDayKey === day.dateKey;
+            const dayPlan = getDayPlan(day.dateKey, {
+              completedDateKeys,
+              restDayLog: settings?.restDayLog,
+              routine: settings?.weeklyRoutine,
+              templatesById,
+              todayKey,
+            });
+            const isRest = dayPlan.status === 'rest_logged' || dayPlan.status === 'rest_scheduled';
+            const isScheduledWorkout = dayPlan.status === 'workout_scheduled';
+
+            const ariaStatus = hasWorkout
+              ? `, ${dayWorkouts.length} ${dayWorkouts.length === 1 ? 'workout' : 'workouts'}`
+              : isRest
+                ? ', rest day'
+                : isScheduledWorkout
+                  ? `, planned ${dayPlan.template?.name ?? 'workout'}`
+                  : '';
 
             return (
               <button
                 key={day.dateKey}
                 type="button"
                 aria-pressed={isSelected}
-                aria-label={`${formatShortWeekdayDateWithYear(day.dateKey)}${
-                  hasWorkout ? `, ${dayWorkouts.length} ${dayWorkouts.length === 1 ? 'workout' : 'workouts'}` : ', rest day'
-                }`}
+                aria-label={`${formatShortWeekdayDateWithYear(day.dateKey)}${ariaStatus}`}
                 onClick={() =>
                   setSelectedDayKey((prev) => (prev === day.dateKey ? null : day.dateKey))
                 }
@@ -300,9 +526,11 @@ export function HomePage() {
                     ? 'bg-[#3B82F6] text-white hover:bg-[#2563EB]'
                     : hasWorkout
                       ? 'bg-[#3B82F6]/15 text-[#F4F4F7] border border-[#3B82F6]/30 hover:bg-[#3B82F6]/25'
-                      : day.isToday
-                        ? 'border border-white/25 bg-[#1B1B24]/60 text-[#F4F4F7] hover:bg-[#1B1B24]'
-                        : 'bg-[#1B1B24]/40 text-[#8E8EA0] hover:bg-[#1B1B24]'
+                      : isRest
+                        ? 'bg-[#F59E0B]/10 text-[#F4F4F7] border border-[#F59E0B]/20 hover:bg-[#F59E0B]/15'
+                        : day.isToday
+                          ? 'border border-white/25 bg-[#1B1B24]/60 text-[#F4F4F7] hover:bg-[#1B1B24]'
+                          : 'bg-[#1B1B24]/40 text-[#8E8EA0] hover:bg-[#1B1B24]'
                 }`}
               >
                 <span
@@ -319,7 +547,15 @@ export function HomePage() {
                       ? isSelected
                         ? 'bg-white'
                         : 'bg-[#10B981]'
-                      : 'bg-transparent'
+                      : isRest
+                        ? isSelected
+                          ? 'bg-white/80'
+                          : 'bg-[#F59E0B]'
+                        : isScheduledWorkout
+                          ? isSelected
+                            ? 'border border-white'
+                            : 'border border-[#60A5FA]'
+                          : 'bg-transparent'
                   }`}
                 />
               </button>
@@ -331,8 +567,44 @@ export function HomePage() {
         {selectedDayKey && (
           <div className="border-t border-white/[0.06] pt-3 space-y-2">
             {selectedDayWorkouts.length === 0 ? (
-              <div className="text-center text-xs text-[#8E8EA0]">
-                Rest day ({formatShortWeekdayDateWithYear(selectedDayKey)})
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#1B1B24]/60 px-3 py-2.5">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-[#F4F4F7]">
+                    {formatShortWeekdayDateWithYear(selectedDayKey)}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-[#8E8EA0]">
+                    {selectedDayPlan?.status === 'workout_scheduled'
+                      ? `Planned: ${selectedDayPlan.template?.name ?? 'Any Workout'}`
+                      : selectedDayPlan?.status === 'rest_logged'
+                        ? 'Rest Day (Logged)'
+                        : selectedDayPlan?.status === 'rest_scheduled'
+                          ? 'Rest Day (Scheduled)'
+                          : 'No workout logged'}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {selectedDayKey === todayKey &&
+                    selectedDayPlan?.status === 'workout_scheduled' &&
+                    !activeWorkout && (
+                      <Button
+                        size="sm"
+                        onClick={() => void handleStartScheduledTemplate(selectedDayPlan.templateId)}
+                      >
+                        Start
+                      </Button>
+                    )}
+                  {selectedDayKey <= todayKey && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() =>
+                        void handleToggleManualRestDay(selectedDayKey, !isSelectedEffectiveRest)
+                      }
+                    >
+                      {isSelectedEffectiveRest ? 'Remove Rest Day' : 'Mark Rest Day'}
+                    </Button>
+                  )}
+                </div>
               </div>
             ) : (
               selectedDayWorkouts.map((w) => {

@@ -145,6 +145,33 @@ export interface BodyWeightEntry extends SyncMetadata {
   note: string;
 }
 
+/** Monday = 0 ... Sunday = 6 */
+export type WeekdayIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+export type RoutineDaySlot =
+  | { kind: 'rest' }
+  | { kind: 'workout'; templateId: string | null };
+
+export interface WeeklyRoutine {
+  enabled: boolean;
+  days: [
+    RoutineDaySlot,
+    RoutineDaySlot,
+    RoutineDaySlot,
+    RoutineDaySlot,
+    RoutineDaySlot,
+    RoutineDaySlot,
+    RoutineDaySlot,
+  ];
+  lastEvaluatedDate: string | null;
+}
+
+export interface RestDayRecord {
+  active: boolean;
+  source: 'manual' | 'routine';
+  updatedAt: string;
+}
+
 export interface Settings {
   id: 'app';
   effortScale: EffortScale;
@@ -160,6 +187,9 @@ export interface Settings {
   heightCm?: number | null;
   targetWeightKg?: number | null;
   muscleTaxonomyVersion?: number;
+  weeklyRoutine?: WeeklyRoutine;
+  weeklyGoalWorkouts?: number;
+  restDayLog?: Record<string, RestDayRecord>;
   updatedAt: string;
 }
 

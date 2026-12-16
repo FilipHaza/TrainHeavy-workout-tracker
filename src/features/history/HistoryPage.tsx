@@ -1,18 +1,24 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, Dumbbell, Trash2, Trophy } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { settingsRepo } from '../../data/repositories/settingsRepo';
 import { workoutRepo } from '../../data/repositories/workoutRepo';
 import { toLocalDateKey } from '../../domain/calendar';
 import { formatMonthYear, formatShortWeekdayDate } from '../../domain/dates';
 import { calculateSetVolume } from '../../domain/metrics';
 import { formatDecimal, formatDuration } from '../../domain/numbers';
+import { isEffectiveRestDay } from '../../domain/routine';
 import type { Workout } from '../../domain/types';
 import { countLogicalSets } from '../../domain/unilateral';
 import { useAppUiStore } from '../../stores/useAppUiStore';
+
+const AnalyticsView = lazy(() =>
+  import('./AnalyticsView').then((m) => ({ default: m.AnalyticsView })),
+);
 
 const WEEKDAY_HEADERS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'] as const;
 
@@ -32,7 +38,20 @@ export function HistoryPage() {
   const viewYear = parsedMonth?.year ?? fallbackDate.getFullYear();
   const viewMonth = parsedMonth?.month ?? fallbackDate.getMonth();
   const selectedDayKey = searchParams.get('day');
+  const activeTab = searchParams.get('tab') === 'analytics' ? 'analytics' : 'log';
   const [deletingWorkout, setDeletingWorkout] = useState<Workout | null>(null);
+
+  const setActiveTab = (nextTab: 'log' | 'analytics') => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (nextTab === 'log') next.delete('tab');
+        else next.set('tab', 'analytics');
+        return next;
+      },
+      { replace: true },
+    );
+  };
 
   const setViewMonthYear = (nextYear: number, nextMonth: number) => {
     setSearchParams(
@@ -60,6 +79,7 @@ export function HistoryPage() {
   const completedWorkouts = useLiveQuery(async () => {
     return workoutRepo.listCompleted();
   }, []);
+  const settings = useLiveQuery(async () => settingsRepo.get(), []);
 
   const workoutCountByDay = useMemo(() => {
     const map = new Map<string, number>();
@@ -117,7 +137,7 @@ export function HistoryPage() {
               : 'Loading…'}
           </p>
         </div>
-        {selectedDayKey && (
+        {activeTab === 'log' && selectedDayKey && (
           <button
             type="button"
             onClick={() => setSelectedDayKey(null)}
@@ -127,6 +147,59 @@ export function HistoryPage() {
           </button>
         )}
       </header>
+
+      {/* Segmented Log | Analytics Toggle */}
+      <div
+        role="tablist"
+        aria-label="History view"
+        className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.08] bg-[#121217] p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'log'}
+          onClick={() => setActiveTab('log')}
+          className={`flex h-9 items-center justify-center rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+            activeTab === 'log'
+              ? 'bg-[#3B82F6] text-white'
+              : 'text-[#8E8EA0] hover:text-[#F4F4F7]'
+          }`}
+        >
+          Log
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'analytics'}
+          onClick={() => setActiveTab('analytics')}
+          className={`flex h-9 items-center justify-center rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+            activeTab === 'analytics'
+              ? 'bg-[#3B82F6] text-white'
+              : 'text-[#8E8EA0] hover:text-[#F4F4F7]'
+          }`}
+        >
+          Analytics
+        </button>
+      </div>
+
+      {activeTab === 'analytics' ? (
+        completedWorkouts && settings ? (
+          <Suspense
+            fallback={
+              <div className="flex min-h-[30dvh] items-center justify-center text-xs font-semibold text-[#8E8EA0]">
+                Loading analytics…
+              </div>
+            }
+          >
+            <AnalyticsView completedWorkouts={completedWorkouts} settings={settings} />
+          </Suspense>
+        ) : (
+          <div className="flex min-h-[30dvh] items-center justify-center text-xs font-semibold text-[#8E8EA0]">
+            Loading analytics…
+          </div>
+        )
+      ) : (
+        <>
 
       {/* Compact Monthly Calendar */}
       <section className="rounded-2xl border border-white/[0.08] bg-[#121217] p-3.5">
@@ -166,6 +239,13 @@ export function HistoryPage() {
             const count = workoutCountByDay.get(cell.key) ?? 0;
             const isSelected = selectedDayKey === cell.key;
             const isToday = todayKey === cell.key;
+            const isRest =
+              count === 0 &&
+              isEffectiveRestDay(cell.key, {
+                restDayLog: settings?.restDayLog,
+                routine: settings?.weeklyRoutine,
+                todayKey,
+              });
 
             return (
               <button
@@ -173,7 +253,11 @@ export function HistoryPage() {
                 type="button"
                 aria-pressed={isSelected}
                 aria-label={`${formatShortWeekdayDate(cell.key!)}${
-                  count > 0 ? `, ${count} ${count === 1 ? 'workout' : 'workouts'}` : ''
+                  count > 0
+                    ? `, ${count} ${count === 1 ? 'workout' : 'workouts'}`
+                    : isRest
+                      ? ', rest day'
+                      : ''
                 }`}
                 onClick={() => setSelectedDayKey(isSelected ? null : cell.key)}
                 className={`relative flex h-9 flex-col items-center justify-center rounded-lg text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
@@ -187,13 +271,19 @@ export function HistoryPage() {
                 }`}
               >
                 <span>{cell.day}</span>
-                {count > 0 && (
+                {count > 0 ? (
                   <span
                     className={`mt-0.5 h-1 w-1 rounded-full ${
                       isSelected ? 'bg-white' : 'bg-[#3B82F6]'
                     }`}
                   />
-                )}
+                ) : isRest ? (
+                  <span
+                    className={`mt-0.5 h-1 w-1 rounded-full ${
+                      isSelected ? 'bg-white/80' : 'bg-[#F59E0B]/70'
+                    }`}
+                  />
+                ) : null}
               </button>
             );
           })}
@@ -314,6 +404,8 @@ export function HistoryPage() {
         }}
         onCancel={() => setDeletingWorkout(null)}
       />
+        </>
+      )}
     </div>
   );
 }

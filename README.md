@@ -96,5 +96,5 @@ The build outputs a pure static SPA in `dist/` and also includes SPA routing con
 
 Licensed under the [MIT License](LICENSE). Third-party attributions and full license texts are documented in [NOTICE](NOTICE) and [public/THIRD_PARTY_LICENSES.txt](public/THIRD_PARTY_LICENSES.txt).
 
-- **Anatomical SVG body maps:** powered by [body-muscles](https://github.com/vulovix/body-muscles) (Apache-2.0, Copyright 2024 Ivan Vulović); compound SVG paths are split into individual segments at runtime in [`src/domain/bodyPaths.ts`](src/domain/bodyPaths.ts).
+- **Anatomical SVG body maps:** built-in custom vector muscle paths in [`src/domain/bodyPaths.ts`](src/domain/bodyPaths.ts), mapped to TrainHeavy's 18-muscle taxonomy in [`src/domain/muscles.ts`](src/domain/muscles.ts).
 - **Typography:** Inter Variable via [`@fontsource-variable/inter`](https://github.com/fontsource/fontsource) (SIL OFL-1.1, Copyright 2016 The Inter Project Authors).

@@ -1,8 +1,12 @@
 import { useMemo, useState } from 'react';
 import {
-  SPLIT_BACK_PATHS,
-  SPLIT_FRONT_PATHS,
-  type SplitBodyPath,
+  BACK_BODY_PATHS,
+  BACK_SILHOUETTE_PATH,
+  BODY_BACK_VIEWBOX,
+  BODY_FRONT_VIEWBOX,
+  FRONT_BODY_PATHS,
+  FRONT_SILHOUETTE_PATH,
+  type BodyPathDef,
 } from '../../domain/bodyPaths';
 import {
   COSMETIC_SVG_IDS,
@@ -56,7 +60,7 @@ export function MuscleBodyMap({
 
   const tagByMuscle = useMemo(() => new Map(tags.map((t) => [t.muscle, t])), [tags]);
 
-  const renderPaths = (defs: SplitBodyPath[]) =>
+  const renderPaths = (defs: BodyPathDef[]) =>
     defs.map((def) => {
       const isCosmetic = COSMETIC_SVG_IDS.has(def.id);
       const muscle = SVG_PATH_TO_MUSCLE[def.id];
@@ -66,9 +70,9 @@ export function MuscleBodyMap({
           <path
             key={def.id}
             d={def.path}
-            fill="#171721"
-            stroke="#282836"
-            strokeWidth={0.18}
+            fill="#191A24"
+            stroke="#0B0B10"
+            strokeWidth={1.6}
             strokeLinejoin="round"
           />
         );
@@ -78,28 +82,28 @@ export function MuscleBodyMap({
       const isSecondary = secondarySet.has(muscle);
       const isSelected = selectedMuscle === muscle;
 
-      let fill = '#262634';
+      let fill = '#2B2E3D';
       let fillOpacity = 1;
       let stroke = '#0B0B10';
       let strokeOpacity = 1;
-      let strokeWidth = 0.22;
+      let strokeWidth = 1.8;
 
       if (isPrimary) {
         fill = '#3B82F6';
         fillOpacity = intensityByMuscle?.[muscle] ?? 0.94;
         stroke = isSelected ? '#93C5FD' : '#60A5FA';
         strokeOpacity = 1;
-        strokeWidth = isSelected ? 0.42 : 0.26;
+        strokeWidth = isSelected ? 3.2 : 2.0;
       } else if (isSecondary) {
         fill = '#A855F7';
         fillOpacity = intensityByMuscle?.[muscle] ?? 0.65;
         stroke = isSelected ? '#E9D5FF' : '#C084FC';
         strokeOpacity = isSelected ? 1 : 0.78;
-        strokeWidth = isSelected ? 0.4 : 0.24;
+        strokeWidth = isSelected ? 3.0 : 1.8;
       } else if (isSelected) {
-        fill = '#323244';
-        stroke = '#8E8EA0';
-        strokeWidth = 0.35;
+        fill = '#383B4E';
+        stroke = '#9CA3AF';
+        strokeWidth = 2.8;
       }
 
       return (
@@ -156,17 +160,25 @@ export function MuscleBodyMap({
 
       <div
         className={`mx-auto grid grid-cols-2 gap-2 ${
-          compact ? 'max-w-[240px]' : 'max-w-[310px]'
+          compact ? 'max-w-[260px]' : 'max-w-[330px]'
         }`}
       >
         <div className="flex flex-col items-center">
           <svg
-            viewBox="0 0 35 93"
+            viewBox={BODY_FRONT_VIEWBOX}
             className={compact ? 'h-44 w-auto' : 'h-60 w-auto'}
             role="img"
             aria-label="Front anatomical muscle diagram"
           >
-            {renderPaths(SPLIT_FRONT_PATHS)}
+            <path
+              d={FRONT_SILHOUETTE_PATH}
+              fill="#09090E"
+              stroke="#1E202C"
+              strokeWidth={2.5}
+              strokeLinejoin="round"
+              aria-hidden="true"
+            />
+            {renderPaths(FRONT_BODY_PATHS)}
           </svg>
           <span className="mt-1 text-[10px] font-bold uppercase tracking-widest text-[#555568]">
             Front
@@ -175,12 +187,20 @@ export function MuscleBodyMap({
 
         <div className="flex flex-col items-center">
           <svg
-            viewBox="37 0 35 93"
+            viewBox={BODY_BACK_VIEWBOX}
             className={compact ? 'h-44 w-auto' : 'h-60 w-auto'}
             role="img"
             aria-label="Back anatomical muscle diagram"
           >
-            {renderPaths(SPLIT_BACK_PATHS)}
+            <path
+              d={BACK_SILHOUETTE_PATH}
+              fill="#09090E"
+              stroke="#1E202C"
+              strokeWidth={2.5}
+              strokeLinejoin="round"
+              aria-hidden="true"
+            />
+            {renderPaths(BACK_BODY_PATHS)}
           </svg>
           <span className="mt-1 text-[10px] font-bold uppercase tracking-widest text-[#555568]">
             Back
@@ -253,7 +273,7 @@ export function MuscleBodyMini({
   const primarySet = new Set(primary);
   const secondarySet = new Set(secondary.filter((m) => !primarySet.has(m)));
 
-  const renderMiniPaths = (defs: SplitBodyPath[]) =>
+  const renderMiniPaths = (defs: BodyPathDef[]) =>
     defs.map((def) => {
       const isCosmetic = COSMETIC_SVG_IDS.has(def.id);
       const muscle = SVG_PATH_TO_MUSCLE[def.id];
@@ -263,9 +283,9 @@ export function MuscleBodyMini({
           <path
             key={def.id}
             d={def.path}
-            fill="#171721"
-            stroke="#282836"
-            strokeWidth={0.22}
+            fill="#191A24"
+            stroke="#0B0B10"
+            strokeWidth={2.0}
             strokeLinejoin="round"
           />
         );
@@ -274,15 +294,17 @@ export function MuscleBodyMini({
       const isPrimary = primarySet.has(muscle);
       const isSecondary = secondarySet.has(muscle);
 
-      let fill = '#262634';
+      let fill = '#2B2E3D';
       let fillOpacity = 1;
       let stroke = '#0B0B10';
       let strokeOpacity = 1;
+      let strokeWidth = 2.0;
 
       if (isPrimary) {
         fill = '#3B82F6';
         fillOpacity = intensityByMuscle?.[muscle] ?? 0.94;
         stroke = '#60A5FA';
+        strokeWidth = 2.2;
       } else if (isSecondary) {
         fill = '#A855F7';
         fillOpacity = intensityByMuscle?.[muscle] ?? 0.65;
@@ -298,7 +320,7 @@ export function MuscleBodyMini({
           fillOpacity={fillOpacity}
           stroke={stroke}
           strokeOpacity={strokeOpacity}
-          strokeWidth={0.24}
+          strokeWidth={strokeWidth}
           strokeLinejoin="round"
         />
       );
@@ -306,11 +328,25 @@ export function MuscleBodyMini({
 
   return (
     <div className="inline-flex items-center gap-1 rounded-xl border border-white/[0.06] bg-[#0B0B10]/80 px-1.5 py-1.5">
-      <svg viewBox="0 0 35 93" className={`${heightClass} w-auto`} aria-hidden="true">
-        {renderMiniPaths(SPLIT_FRONT_PATHS)}
+      <svg viewBox={BODY_FRONT_VIEWBOX} className={`${heightClass} w-auto`} aria-hidden="true">
+        <path
+          d={FRONT_SILHOUETTE_PATH}
+          fill="#09090E"
+          stroke="#1E202C"
+          strokeWidth={3}
+          strokeLinejoin="round"
+        />
+        {renderMiniPaths(FRONT_BODY_PATHS)}
       </svg>
-      <svg viewBox="37 0 35 93" className={`${heightClass} w-auto`} aria-hidden="true">
-        {renderMiniPaths(SPLIT_BACK_PATHS)}
+      <svg viewBox={BODY_BACK_VIEWBOX} className={`${heightClass} w-auto`} aria-hidden="true">
+        <path
+          d={BACK_SILHOUETTE_PATH}
+          fill="#09090E"
+          stroke="#1E202C"
+          strokeWidth={3}
+          strokeLinejoin="round"
+        />
+        {renderMiniPaths(BACK_BODY_PATHS)}
       </svg>
     </div>
   );

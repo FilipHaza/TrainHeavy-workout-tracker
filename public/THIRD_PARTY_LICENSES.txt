@@ -27,19 +27,6 @@ SOFTWARE.
 SECTION 1: THIRD-PARTY NOTICE FILES & MODIFICATION NOTICES
 ================================================================================
 
---- body-muscles (Apache-2.0) ---
-Body Muscles
-Copyright 2024 Ivan Vulović
-
-This product includes software developed by Ivan Vulović.
-https://github.com/vulovix/body-muscles
-
-Modifications Notice (Apache License 2.0, Section 4(b)):
-TrainHeavy imports anatomical SVG muscle paths from `body-muscles`, splits
-compound SVG path strings into individual absolute-coordinate subpaths at
-runtime in `src/domain/bodyPaths.ts`, and maps those segments to TrainHeavy's
-18-muscle taxonomy in `src/domain/muscles.ts`.
-
 --- dexie (Apache-2.0) ---
 Dexie.js
 
@@ -65,10 +52,6 @@ SECTION 2: DIRECT PRODUCTION DEPENDENCIES
 - @fontsource-variable/inter (5.3.2) | SIL OFL-1.1
   Copyright 2016 The Inter Project Authors
   https://github.com/rsms/inter
-
-- body-muscles (1.0.0) | Apache-2.0
-  Copyright 2024 Ivan Vulović
-  https://github.com/vulovix/body-muscles
 
 - dexie (4.4.7) | Apache-2.0
   Copyright (c) 2014-2017 David Fahlander
@@ -284,8 +267,6 @@ SECTION 3: APACHE LICENSE, VERSION 2.0
       of your accepting any such warranty or additional liability.
 
    END OF TERMS AND CONDITIONS
-
-   Copyright 2024 Ivan Vulović
 
    Licensed under the Apache License, Version 2.0 (the "License");
    you may not use this file except in compliance with the License.

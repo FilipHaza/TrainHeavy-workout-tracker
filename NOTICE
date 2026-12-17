@@ -6,21 +6,7 @@ Licensed under the MIT License (see LICENSE).
 THIRD-PARTY NOTICES AND ATTRIBUTIONS
 ================================================================================
 
-1. Body Muscles (Apache-2.0)
---------------------------------------------------------------------------------
-Body Muscles
-Copyright 2024 Ivan Vulović
-
-This product includes software developed by Ivan Vulović.
-https://github.com/vulovix/body-muscles
-
-Modifications Notice (Apache License 2.0, Section 4(b)):
-TrainHeavy imports anatomical SVG muscle definitions from `body-muscles`,
-splits compound SVG `<path>` strings into individual absolute-coordinate
-subpaths at runtime in `src/domain/bodyPaths.ts`, and maps those segments to
-TrainHeavy's 18-muscle taxonomy in `src/domain/muscles.ts`.
-
-2. Dexie.js (Apache-2.0)
+1. Dexie.js (Apache-2.0)
 --------------------------------------------------------------------------------
 Dexie.js
 Copyright (c) 2014-2017 David Fahlander
@@ -31,7 +17,7 @@ You may obtain a copy of the License at
 
     http://www.apache.org/licenses/LICENSE-2.0
 
-3. Other Bundled Production Dependencies
+2. Other Bundled Production Dependencies
 --------------------------------------------------------------------------------
 - @fontsource-variable/inter — SIL Open Font License 1.1
   Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)

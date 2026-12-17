@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { SEED_EXERCISES } from '../../data/seedExercises';
-import { ALL_SPLIT_BODY_PATHS, SPLIT_BACK_PATHS, SPLIT_FRONT_PATHS } from '../bodyPaths';
+import {
+  ALL_BODY_PATHS,
+  BACK_BODY_PATHS,
+  BACK_SILHOUETTE_PATH,
+  FRONT_BODY_PATHS,
+  FRONT_SILHOUETTE_PATH,
+} from '../bodyPaths';
 import {
   ALL_ANATOMICAL_MUSCLES,
   BODY_MUSCLE_SVG_MAP,
@@ -13,22 +19,33 @@ import {
 } from '../muscles';
 import type { Template, Workout } from '../types';
 
-describe('granular 18-muscle taxonomy & custom split body-muscles SVG mapping', () => {
+describe('granular 18-muscle taxonomy & custom SVG body map mapping', () => {
   const exerciseMap = new Map(SEED_EXERCISES.map((e) => [e.id, e]));
 
-  it('maps every one of the 18 anatomical muscles and 32 cosmetic parts across all 130 split SVG subpaths with no gaps or duplicates', () => {
-    expect(SPLIT_FRONT_PATHS).toHaveLength(74);
-    expect(SPLIT_BACK_PATHS).toHaveLength(56);
-    expect(ALL_SPLIT_BODY_PATHS).toHaveLength(130);
+  it('maps every one of the 18 anatomical muscles and 27 cosmetic parts across all 155 SVG paths with no gaps or duplicates', () => {
+    expect(FRONT_BODY_PATHS).toHaveLength(90);
+    expect(BACK_BODY_PATHS).toHaveLength(65);
+    expect(ALL_BODY_PATHS).toHaveLength(155);
     expect(ALL_ANATOMICAL_MUSCLES).toHaveLength(18);
     expect(ALL_ANATOMICAL_MUSCLES).toContain('lower_back');
 
-    const validSvgIds = new Set(ALL_SPLIT_BODY_PATHS.map((m) => m.id));
+    expect(FRONT_SILHOUETTE_PATH.startsWith('M')).toBe(true);
+    expect(FRONT_SILHOUETTE_PATH.endsWith('Z')).toBe(true);
+    expect(BACK_SILHOUETTE_PATH.startsWith('M')).toBe(true);
+    expect(BACK_SILHOUETTE_PATH.endsWith('Z')).toBe(true);
+
+    for (const def of ALL_BODY_PATHS) {
+      expect(def.path.startsWith('M')).toBe(true);
+      expect(def.path.endsWith('Z')).toBe(true);
+    }
+
+    const validSvgIds = new Set(ALL_BODY_PATHS.map((m) => m.id));
+    expect(validSvgIds.size).toBe(155);
     const assigned = new Map<string, string>();
 
     for (const muscle of ALL_ANATOMICAL_MUSCLES) {
       const ids = BODY_MUSCLE_SVG_MAP[muscle];
-      expect(ids.length).toBeGreaterThan(0);
+      expect(ids.length).toBeGreaterThanOrEqual(2);
       for (const id of ids) {
         expect(validSvgIds.has(id)).toBe(true);
         expect(assigned.has(id)).toBe(false);
@@ -36,13 +53,14 @@ describe('granular 18-muscle taxonomy & custom split body-muscles SVG mapping', 
       }
     }
 
+    expect(COSMETIC_SVG_IDS.size).toBe(27);
     for (const id of COSMETIC_SVG_IDS) {
       expect(validSvgIds.has(id)).toBe(true);
       expect(assigned.has(id)).toBe(false);
       assigned.set(id, 'cosmetic');
     }
 
-    expect(assigned.size).toBe(130);
+    expect(assigned.size).toBe(155);
   });
 
   it('expands full_body into all 18 anatomical muscles and deduplicates secondary', () => {

@@ -5,11 +5,6 @@ import { Button } from '../../components/ui/Button';
 
 const PRODUCTION_LICENSES = [
   {
-    name: 'body-muscles',
-    license: 'Apache-2.0',
-    attribution: 'Copyright 2024 Ivan Vulović',
-  },
-  {
     name: '@fontsource-variable/inter',
     license: 'SIL OFL-1.1',
     attribution: 'Copyright 2016 The Inter Project Authors',
@@ -86,9 +81,8 @@ export function LegalAboutCard() {
       <div className="rounded-xl bg-[#1B1B24]/60 p-3 text-[#8E8EA0] leading-relaxed space-y-1">
         <div className="font-semibold text-[#F4F4F7]">Open-Source Attribution</div>
         <p>
-          Anatomical muscle maps use <span className="text-[#C4C4D0]">body-muscles</span>{' '}
-          (Apache-2.0, &copy; 2024 Ivan Vulović). Typography uses{' '}
-          <span className="text-[#C4C4D0]">Inter Variable</span> (SIL OFL-1.1).
+          Typography uses <span className="text-[#C4C4D0]">Inter Variable</span> (SIL OFL-1.1).
+          Full license texts for bundled open-source libraries are available below.
         </p>
       </div>
 
@@ -115,20 +109,6 @@ export function LegalAboutCard() {
             <div className="text-[#8E8EA0]">
               v{__APP_VERSION__} &middot; MIT License &middot; &copy; 2026 Filip Haza
             </div>
-          </div>
-
-          <div className="rounded-xl border border-white/[0.08] bg-[#1B1B24]/70 p-3 space-y-2">
-            <div className="font-bold text-[#F4F4F7]">Apache-2.0 NOTICE (body-muscles)</div>
-            <pre className="whitespace-pre-wrap rounded-lg bg-[#09090B]/70 p-2.5 font-mono text-[11px] leading-relaxed text-[#C4C4D0]">
-              {`Body Muscles\nCopyright 2024 Ivan Vulović\n\nThis product includes software developed by Ivan Vulović.\nhttps://github.com/vulovix/body-muscles`}
-            </pre>
-            <p className="text-[#8E8EA0] leading-relaxed">
-              Modification notice: TrainHeavy splits compound SVG subpaths exported by{' '}
-              <span className="font-mono text-[#C4C4D0]">body-muscles</span> at runtime in{' '}
-              <span className="font-mono text-[#C4C4D0]">src/domain/bodyPaths.ts</span> and maps
-              segments to its 18-muscle taxonomy in{' '}
-              <span className="font-mono text-[#C4C4D0]">src/domain/muscles.ts</span>.
-            </p>
           </div>
 
           <div className="space-y-2">

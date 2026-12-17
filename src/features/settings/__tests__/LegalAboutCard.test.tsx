@@ -14,13 +14,10 @@ describe('LegalAboutCard', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Open-Source Licenses' });
     expect(dialog).toBeInTheDocument();
-    expect(
-      within(dialog).getByText(/This product includes software developed by Ivan Vulović/i),
-    ).toBeInTheDocument();
-    expect(within(dialog).getAllByText(/Copyright 2024 Ivan Vulović/i).length).toBeGreaterThanOrEqual(
-      1,
-    );
-    expect(within(dialog).getByText(/Apache-2\.0 NOTICE \(body-muscles\)/i)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/body-muscles/i)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/Ivan Vulović/i)).not.toBeInTheDocument();
+    expect(within(dialog).getByText('@fontsource-variable/inter')).toBeInTheDocument();
+    expect(within(dialog).getByText('dexie & dexie-react-hooks')).toBeInTheDocument();
 
     const fullLicensesLink = within(dialog).getByRole('link', { name: /Open Full License Texts/i });
     expect(fullLicensesLink).toHaveAttribute('href', expect.stringContaining('THIRD_PARTY_LICENSES.txt'));

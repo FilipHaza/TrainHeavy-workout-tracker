@@ -1,13 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronRight, Flame, Scale, TrendingUp } from 'lucide-react';
+import { Flame } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Badge } from '../../components/ui/Badge';
 import { db } from '../../data/db';
-import { bodyWeightRepo } from '../../data/repositories/bodyWeightRepo';
 import {
   computeMuscleRegionDistribution,
-  computeRelativeStrength,
   computeWeeklyTrends,
   type AnalyticsRange,
 } from '../../domain/analytics';
@@ -38,14 +34,11 @@ const RANGE_OPTIONS: Array<{ key: AnalyticsRange; label: string }> = [
 export function AnalyticsView({ completedWorkouts, settings }: AnalyticsViewProps) {
   const [trendMetric, setTrendMetric] = useState<WeeklyTrendMetric>('volumeKg');
   const [muscleRange, setMuscleRange] = useState<AnalyticsRange>('30d');
-  const [showAllStrength, setShowAllStrength] = useState(false);
 
   const exercisesMap = useLiveQuery(async () => {
     const all = await db.exercises.toArray();
     return new Map(all.map((e) => [e.id, e]));
   }, []);
-
-  const bodyWeights = useLiveQuery(async () => bodyWeightRepo.list(), []);
 
   const todayKey = toLocalDateKey(new Date());
 
@@ -69,19 +62,10 @@ export function AnalyticsView({ completedWorkouts, settings }: AnalyticsViewProp
     [weeklyTrends],
   );
 
-  const muscleDistribution = useMemo(() => {
-    if (!exercisesMap) return { items: [], totalWeightedSets: 0 };
-    return computeMuscleRegionDistribution(completedWorkouts, exercisesMap, muscleRange);
+  const workDistribution = useMemo(() => {
+    const map = exercisesMap ?? new Map();
+    return computeMuscleRegionDistribution(completedWorkouts, map, muscleRange);
   }, [completedWorkouts, exercisesMap, muscleRange]);
-
-  const relativeStrength = useMemo(() => {
-    if (!exercisesMap || !bodyWeights) return [];
-    return computeRelativeStrength(completedWorkouts, bodyWeights, exercisesMap);
-  }, [completedWorkouts, bodyWeights, exercisesMap]);
-
-  const visibleStrength = showAllStrength
-    ? relativeStrength
-    : relativeStrength.slice(0, 6);
 
   return (
     <div className="space-y-4">
@@ -121,15 +105,24 @@ export function AnalyticsView({ completedWorkouts, settings }: AnalyticsViewProp
             This Week
           </div>
           <div className="mt-1 text-xl font-extrabold tabular-nums text-[#3B82F6]">
-            {streakStats.weeklyCompleted}{' '}
-            <span className="text-xs font-semibold text-[#8E8EA0]">
-              / {streakStats.weeklyGoal}
-            </span>
+            {streakStats.weeklyCompleted}
+            {streakStats.weeklyGoal !== null ? (
+              <span className="text-xs font-semibold text-[#8E8EA0]">
+                {' '}
+                / {streakStats.weeklyGoal}
+              </span>
+            ) : (
+              <span className="ml-1 text-xs font-semibold text-[#8E8EA0]">
+                {streakStats.weeklyCompleted === 1 ? 'session' : 'sessions'}
+              </span>
+            )}
           </div>
           <div className="mt-0.5 text-[11px] text-[#8E8EA0]">
-            {streakStats.weeklyStreak > 0
-              ? `${streakStats.weeklyStreak} wk goal streak`
-              : 'Weekly goal'}
+            {streakStats.weeklyGoal === null
+              ? 'No active routine'
+              : streakStats.weeklyStreak > 0
+                ? `${streakStats.weeklyStreak} wk routine streak`
+                : 'Routine target'}
           </div>
         </div>
 
@@ -181,11 +174,11 @@ export function AnalyticsView({ completedWorkouts, settings }: AnalyticsViewProp
         )}
       </section>
 
-      {/* 3. Muscle Group Distribution */}
+      {/* 3. Work Distribution (all 6 muscle groups always shown) */}
       <section className="rounded-2xl border border-white/[0.08] bg-[#121217] p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-xs font-bold uppercase tracking-wider text-[#8E8EA0]">
-            Muscle Distribution
+            Work Distribution
           </h2>
           <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#1B1B24] p-0.5">
             {RANGE_OPTIONS.map((opt) => (
@@ -206,87 +199,7 @@ export function AnalyticsView({ completedWorkouts, settings }: AnalyticsViewProp
           </div>
         </div>
 
-        <MuscleDistributionChart
-          items={muscleDistribution.items}
-          totalWeightedSets={muscleDistribution.totalWeightedSets}
-        />
-      </section>
-
-      {/* 4. Relative Strength (x BW) */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[#121217] p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <TrendingUp className="h-3.5 w-3.5 text-[#3B82F6]" aria-hidden="true" />
-            <h2 className="text-xs font-bold uppercase tracking-wider text-[#8E8EA0]">
-              Relative Strength (× BW)
-            </h2>
-          </div>
-          {relativeStrength.length > 0 && (
-            <span className="text-[11px] text-[#555568]">Est. 1RM / BW</span>
-          )}
-        </div>
-
-        {bodyWeights && bodyWeights.length === 0 ? (
-          <div className="rounded-xl bg-[#1B1B24]/50 p-4 text-center space-y-2">
-            <Scale className="mx-auto h-5 w-5 text-[#8E8EA0]" aria-hidden="true" />
-            <p className="text-xs text-[#8E8EA0]">
-              Log your bodyweight on Home to unlock strength-to-bodyweight ratios.
-            </p>
-            <Link
-              to="/"
-              className="inline-block text-xs font-semibold text-[#60A5FA] hover:underline"
-            >
-              Go to Home →
-            </Link>
-          </div>
-        ) : relativeStrength.length === 0 ? (
-          <div className="rounded-xl bg-[#1B1B24]/50 p-4 text-center text-xs text-[#8E8EA0]">
-            Complete a weighted lift to see your strength-to-bodyweight ratios.
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {visibleStrength.map((entry) => (
-              <Link
-                key={entry.exerciseId}
-                to={`/exercises/${entry.exerciseId}`}
-                className="flex items-center justify-between gap-3 rounded-xl bg-[#1B1B24]/60 px-3 py-2.5 hover:bg-[#1B1B24] transition-colors"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="truncate text-sm font-bold text-[#F4F4F7]">
-                      {entry.exerciseName}
-                    </span>
-                    {entry.isBenchmark && <Badge tone="blue">Key</Badge>}
-                  </div>
-                  <div className="mt-0.5 text-[11px] tabular-nums text-[#8E8EA0]">
-                    Est. 1RM {formatDecimal(entry.est1rmKg)} kg @{' '}
-                    {formatDecimal(entry.bodyweightKg)} kg BW
-                    {entry.trackingType === 'weighted_bodyweight' &&
-                      ` (+${formatDecimal(entry.weightKg)} kg × ${entry.reps})`}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="text-sm font-extrabold tabular-nums text-[#10B981]">
-                    {entry.ratio.toFixed(2)}×
-                  </span>
-                  <ChevronRight className="h-4 w-4 text-[#8E8EA0]" aria-hidden="true" />
-                </div>
-              </Link>
-            ))}
-
-            {relativeStrength.length > 6 && (
-              <button
-                type="button"
-                onClick={() => setShowAllStrength((prev) => !prev)}
-                className="w-full rounded-xl py-2 text-center text-xs font-semibold text-[#60A5FA] hover:bg-white/[0.04] cursor-pointer"
-              >
-                {showAllStrength
-                  ? 'Show top 6'
-                  : `Show all (${relativeStrength.length})`}
-              </button>
-            )}
-          </div>
-        )}
+        <MuscleDistributionChart items={workDistribution.items} />
       </section>
     </div>
   );

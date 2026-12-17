@@ -273,7 +273,7 @@ export function ExerciseFormSheet({
                     onClick={() => toggleSecondaryMuscle(m)}
                     className={`rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer transition-colors ${
                       selected
-                        ? 'border-[#38BDF8]/50 bg-[#38BDF8]/15 text-[#38BDF8]'
+                        ? 'border-[#A855F7]/50 bg-[#A855F7]/15 text-[#C084FC]'
                         : 'border-white/[0.08] bg-[#1B1B24] text-[#8E8EA0] hover:text-[#F4F4F7]'
                     }`}
                   >

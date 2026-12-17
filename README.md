@@ -19,10 +19,10 @@ Offline-first, mobile-first **PWA workout tracker** for gym strength training an
   - All workouts, templates, custom exercises, and bodyweight logs stay strictly on your device in IndexedDB — zero accounts, zero tracking, zero external font or API requests by default.
 - **Optional Cloud Sync (Bring Your Own Firebase)**:
   - Pair the app with your own free **Firebase (Auth + Firestore)** project for automatic two-way sync between iPhone PWA and desktop — without relying on anyone else's server.
-- **Home Weekly Dashboard, Weekly Routine & Streak**:
-  - Configurable repeating Mon–Sun **Weekly Routine** in the **Train** tab (assign templates, `Any Workout`, or `Rest Day`) with immutable past rest-day history and an independent weekly workout goal (`1–7` sessions/week) when off.
+- **Home Weekly Dashboard, Weekly Routines & Streak**:
+  - Create and manage multiple named Mon–Sun **Weekly Routines** in the **Train** tab (with at most one active routine at a time), featuring immutable past rest-day history.
   - Today's Plan strip on **Home** with 1-tap template launch, pause-model **Workout Streak** (completed workouts increment, scheduled or manual Rest Days preserve/bridge up to 6 consecutive days, with a today grace period), and day-level manual Rest Day toggling.
-  - Interactive Mon–Sun weekly calendar with completed workout drill-down and weekly goal progress.
+  - Interactive Mon–Sun weekly calendar with completed workout drill-down and active routine progress.
   - Weekly **18-muscle anatomical body map** showing primary/secondary muscle volume trained that week.
   - Profile settings (name, height, goal weight) and bodyweight log with trend chart.
 - **Anatomical Muscle Body Maps**:
@@ -42,7 +42,7 @@ Offline-first, mobile-first **PWA workout tracker** for gym strength training an
   - Czech mobile keyboard friendly: accepts both `,` and `.` decimals in `inputMode="decimal"`.
   - Timestamp-based Rest Timer with optional Screen Wake Lock and completion chime/vibration.
 - **History, Analytics, Progress Charts & PR Engine**:
-  - Segmented `Log | Analytics` view in **History**: monthly calendar with Rest Day markers + chronological workout feed, alongside a lazy-loaded **Analytics Dashboard** featuring Consistency & Streak stats, 12-week Volume/Sets/Workouts trends, 6-group Muscle Distribution (`30d` / `90d` / `All`, `1.0×` primary / `0.5×` secondary), and Relative Strength (`× BW`) ratios.
+  - Segmented `Log | Analytics` view in **History**: monthly calendar with Rest Day markers + chronological workout feed, alongside a lazy-loaded **Analytics Dashboard** featuring Consistency & Streak stats, 12-week Volume/Sets/Workouts trends, and 6-group **Work Distribution** (`30d` / `90d` / `All`, `1.0×` primary / `0.5×` secondary, all 6 muscle groups always shown).
   - Automatic PR detection (skipping warm-ups, lower-is-better for assisted bodyweight, no meaningless Epley 1RM for bodyweight/duration exercises).
 - **Backup & CSV Migration**:
   - 1-tap Web Share / download JSON backup (merge or replace restore with schema validation) and RFC 4180 CSV export (with formula-injection protection).

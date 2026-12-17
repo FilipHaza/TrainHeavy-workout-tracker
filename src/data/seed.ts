@@ -2,7 +2,6 @@ import { db, type TrainHeavyDB } from './db';
 import { SEED_EXERCISES } from './seedExercises';
 import { SEED_TEMPLATES } from './seedTemplates';
 import { normalizeExerciseMuscles } from '../domain/muscles';
-import { createDefaultWeeklyRoutine } from '../domain/routine';
 import type { Settings } from '../domain/types';
 
 export const CURRENT_MUSCLE_TAXONOMY_VERSION = 3;
@@ -23,8 +22,9 @@ export function createDefaultSettings(): Settings {
     heightCm: null,
     targetWeightKg: null,
     muscleTaxonomyVersion: CURRENT_MUSCLE_TAXONOMY_VERSION,
-    weeklyGoalWorkouts: 3,
-    weeklyRoutine: createDefaultWeeklyRoutine(),
+    weeklyRoutines: [],
+    activeRoutineId: null,
+    routineLastEvaluatedDate: null,
     restDayLog: {},
     updatedAt: new Date().toISOString(),
   };

@@ -2,10 +2,9 @@ import { getMondayOfWeek, toLocalDateKey } from './calendar';
 import {
   calculateWorkoutTotalVolume,
   countCompletedWorkingSets,
-  estimate1RM,
 } from './metrics';
-import { addDaysToDateKey, diffDaysBetweenDateKeys, parseDateKeyLocal } from './routine';
-import type { BodyWeightEntry, Exercise, MuscleGroup, Workout } from './types';
+import { addDaysToDateKey, parseDateKeyLocal } from './routine';
+import type { Exercise, MuscleGroup, Workout } from './types';
 import { countLogicalSets } from './unilateral';
 
 export type AnalyticsRange = '30d' | '90d' | 'all';
@@ -205,170 +204,14 @@ export function computeMuscleRegionDistribution(
       percentage,
       color: MACRO_MUSCLE_META[region].color,
     };
-  })
-    .filter((item) => item.weightedSets > 0)
-    .sort((a, b) => {
-      if (b.weightedSets !== a.weightedSets) {
-        return b.weightedSets - a.weightedSets;
-      }
-      return (
-        MACRO_MUSCLE_ORDER.indexOf(a.region) - MACRO_MUSCLE_ORDER.indexOf(b.region)
-      );
-    });
+  }).sort((a, b) => {
+    if (b.weightedSets !== a.weightedSets) {
+      return b.weightedSets - a.weightedSets;
+    }
+    return (
+      MACRO_MUSCLE_ORDER.indexOf(a.region) - MACRO_MUSCLE_ORDER.indexOf(b.region)
+    );
+  });
 
   return { items, totalWeightedSets };
-}
-
-export function findBodyweightForDate(
-  bodyWeights: BodyWeightEntry[],
-  dateKey: string,
-): BodyWeightEntry | null {
-  const active = bodyWeights.filter((b) => b.deletedAt === null && b.weightKg > 0);
-  if (active.length === 0) return null;
-
-  let bestOnOrBefore: BodyWeightEntry | null = null;
-  for (const entry of active) {
-    if (entry.date <= dateKey) {
-      if (
-        !bestOnOrBefore ||
-        entry.date > bestOnOrBefore.date ||
-        (entry.date === bestOnOrBefore.date && entry.createdAt > bestOnOrBefore.createdAt)
-      ) {
-        bestOnOrBefore = entry;
-      }
-    }
-  }
-  if (bestOnOrBefore) return bestOnOrBefore;
-
-  let closest: BodyWeightEntry | null = null;
-  let closestDiff = Infinity;
-  for (const entry of active) {
-    const diff = Math.abs(diffDaysBetweenDateKeys(entry.date, dateKey));
-    if (
-      !closest ||
-      diff < closestDiff ||
-      (diff === closestDiff &&
-        (entry.date < closest.date ||
-          (entry.date === closest.date && entry.createdAt > closest.createdAt)))
-    ) {
-      closest = entry;
-      closestDiff = diff;
-    }
-  }
-
-  return closest;
-}
-
-export const BENCHMARK_EXERCISE_IDS = [
-  'ex-bench-press-barbell',
-  'ex-back-squat',
-  'ex-deadlift-barbell',
-  'ex-ohp-barbell',
-  'ex-weighted-pull-up',
-  'ex-weighted-dips',
-] as const;
-
-const BENCHMARK_ORDER = new Map<string, number>(
-  BENCHMARK_EXERCISE_IDS.map((id, idx) => [id, idx]),
-);
-
-export interface RelativeStrengthEntry {
-  exerciseId: string;
-  exerciseName: string;
-  trackingType: 'weight_reps' | 'weighted_bodyweight';
-  ratio: number;
-  est1rmKg: number;
-  bodyweightKg: number;
-  weightKg: number;
-  reps: number;
-  dateKey: string;
-  isBenchmark: boolean;
-}
-
-export function computeRelativeStrength(
-  completedWorkouts: Workout[],
-  bodyWeights: BodyWeightEntry[],
-  exerciseMap: Map<string, Exercise>,
-): RelativeStrengthEntry[] {
-  const activeWeights = bodyWeights.filter((b) => b.deletedAt === null && b.weightKg > 0);
-  if (activeWeights.length === 0) return [];
-
-  const bestByExercise = new Map<string, RelativeStrengthEntry>();
-
-  for (const w of completedWorkouts) {
-    if (w.status !== 'completed' || w.deletedAt !== null) continue;
-    const dateKey = toLocalDateKey(w.startedAt);
-    const bwEntry = findBodyweightForDate(activeWeights, dateKey);
-    if (!bwEntry) continue;
-    const bw = bwEntry.weightKg;
-
-    for (const wEx of w.exercises) {
-      const tracking = wEx.trackingTypeSnapshot;
-      if (tracking !== 'weight_reps' && tracking !== 'weighted_bodyweight') continue;
-
-      const meta = exerciseMap.get(wEx.exerciseId);
-      const exerciseName = meta?.name ?? wEx.exerciseNameSnapshot;
-      const isBenchmark = BENCHMARK_ORDER.has(wEx.exerciseId);
-
-      for (const s of wEx.sets) {
-        if (!s.completed || s.setType === 'warmup') continue;
-        if (s.reps === null || s.reps <= 0 || s.weightKg === null) continue;
-
-        let est1rm: number | null = null;
-        if (tracking === 'weight_reps') {
-          if (s.weightKg <= 0) continue;
-          est1rm = estimate1RM(s.weightKg, s.reps, 'weight_reps');
-        } else {
-          if (s.weightKg < 0) continue;
-          const totalLoad = bw + s.weightKg;
-          est1rm =
-            Math.round(
-              (s.reps === 1 ? totalLoad : totalLoad * (1 + s.reps / 30)) * 10,
-            ) / 10;
-        }
-
-        if (est1rm === null || est1rm <= 0) continue;
-        const ratio = Math.round((est1rm / bw) * 100) / 100;
-
-        const prev = bestByExercise.get(wEx.exerciseId);
-        const isBetter =
-          !prev ||
-          ratio > prev.ratio ||
-          (ratio === prev.ratio &&
-            (est1rm > prev.est1rmKg ||
-              (est1rm === prev.est1rmKg && dateKey > prev.dateKey)));
-
-        if (isBetter) {
-          bestByExercise.set(wEx.exerciseId, {
-            exerciseId: wEx.exerciseId,
-            exerciseName,
-            trackingType: tracking,
-            ratio,
-            est1rmKg: est1rm,
-            bodyweightKg: bw,
-            weightKg: s.weightKg,
-            reps: s.reps,
-            dateKey,
-            isBenchmark,
-          });
-        }
-      }
-    }
-  }
-
-  return Array.from(bestByExercise.values()).sort((a, b) => {
-    if (a.isBenchmark !== b.isBenchmark) {
-      return a.isBenchmark ? -1 : 1;
-    }
-    if (a.isBenchmark && b.isBenchmark) {
-      return (
-        (BENCHMARK_ORDER.get(a.exerciseId) ?? 999) -
-        (BENCHMARK_ORDER.get(b.exerciseId) ?? 999)
-      );
-    }
-    if (b.ratio !== a.ratio) {
-      return b.ratio - a.ratio;
-    }
-    return a.exerciseName.localeCompare(b.exerciseName);
-  });
 }

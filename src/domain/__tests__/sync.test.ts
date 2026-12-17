@@ -85,6 +85,25 @@ describe('Cloud Sync pure domain helpers', () => {
       targetWeightKg: 82.5,
       effortScale: 'rir',
       defaultRestSec: 120,
+      weeklyRoutines: [
+        {
+          id: 'r1',
+          name: 'PPL',
+          days: [
+            { kind: 'workout', templateId: null },
+            { kind: 'workout', templateId: null },
+            { kind: 'workout', templateId: null },
+            { kind: 'rest' },
+            { kind: 'workout', templateId: null },
+            { kind: 'rest' },
+            { kind: 'rest' },
+          ],
+          createdAt: '2026-12-14T10:00:00.000Z',
+          updatedAt: '2026-12-14T10:00:00.000Z',
+        },
+      ],
+      activeRoutineId: 'r1',
+      routineLastEvaluatedDate: '2026-12-14',
       updatedAt: '2026-12-14T12:00:00.000Z',
       hasSeededDefaults: false,
       muscleTaxonomyVersion: 1,
@@ -95,6 +114,9 @@ describe('Cloud Sync pure domain helpers', () => {
     expect(mergedFromNewerRemote.targetWeightKg).toBe(82.5);
     expect(mergedFromNewerRemote.effortScale).toBe('rir');
     expect(mergedFromNewerRemote.defaultRestSec).toBe(120);
+    expect(mergedFromNewerRemote.weeklyRoutines).toHaveLength(1);
+    expect(mergedFromNewerRemote.activeRoutineId).toBe('r1');
+    expect(mergedFromNewerRemote.routineLastEvaluatedDate).toBe('2026-12-14');
     // Device-local flags stay preserved
     expect(mergedFromNewerRemote.hasSeededDefaults).toBe(true);
     expect(mergedFromNewerRemote.muscleTaxonomyVersion).toBe(3);

@@ -153,7 +153,8 @@ export type RoutineDaySlot =
   | { kind: 'workout'; templateId: string | null };
 
 export interface WeeklyRoutine {
-  enabled: boolean;
+  id: string;
+  name: string;
   days: [
     RoutineDaySlot,
     RoutineDaySlot,
@@ -163,7 +164,8 @@ export interface WeeklyRoutine {
     RoutineDaySlot,
     RoutineDaySlot,
   ];
-  lastEvaluatedDate: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface RestDayRecord {
@@ -187,8 +189,9 @@ export interface Settings {
   heightCm?: number | null;
   targetWeightKg?: number | null;
   muscleTaxonomyVersion?: number;
-  weeklyRoutine?: WeeklyRoutine;
-  weeklyGoalWorkouts?: number;
+  weeklyRoutines?: WeeklyRoutine[];
+  activeRoutineId?: string | null;
+  routineLastEvaluatedDate?: string | null;
   restDayLog?: Record<string, RestDayRecord>;
   updatedAt: string;
 }

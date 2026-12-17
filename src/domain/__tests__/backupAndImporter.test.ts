@@ -74,20 +74,25 @@ describe('JSON backup & CSV export', () => {
       defaultRestSec: 999999,
       profileName: 'Filip',
       heightCm: 182,
-      weeklyGoalWorkouts: 12,
-      weeklyRoutine: {
-        enabled: true,
-        days: [
-          { kind: 'workout', templateId: 'tpl-1' },
-          { kind: 'rest' },
-          { kind: 'workout', templateId: null },
-          { kind: 'rest' },
-          { kind: 'workout', templateId: 'tpl-2' },
-          { kind: 'rest' },
-          { kind: 'rest' },
-        ],
-        lastEvaluatedDate: '2026-12-15',
-      },
+      weeklyRoutines: [
+        {
+          id: 'r1',
+          name: 'Upper / Lower',
+          days: [
+            { kind: 'workout', templateId: 'tpl-1' },
+            { kind: 'rest' },
+            { kind: 'workout', templateId: null },
+            { kind: 'rest' },
+            { kind: 'workout', templateId: 'tpl-2' },
+            { kind: 'rest' },
+            { kind: 'rest' },
+          ],
+          createdAt: '2026-12-14T10:00:00.000Z',
+          updatedAt: '2026-12-14T10:00:00.000Z',
+        },
+      ],
+      activeRoutineId: 'non-existent',
+      routineLastEvaluatedDate: '2026-12-15',
       restDayLog: {
         '2026-12-14': { active: true, source: 'manual', updatedAt: '2026-12-14T10:00:00.000Z' },
         'bad-date': { active: true, source: 'manual', updatedAt: '2026-12-14T10:00:00.000Z' },
@@ -98,9 +103,9 @@ describe('JSON backup & CSV export', () => {
     expect(sanitized.defaultRestSec).toBe(90);
     expect(sanitized.profileName).toBe('Filip');
     expect(sanitized.heightCm).toBe(182);
-    expect(sanitized.weeklyGoalWorkouts).toBe(7); // clamped 1..7
-    expect(sanitized.weeklyRoutine?.enabled).toBe(true);
-    expect(sanitized.weeklyRoutine?.days).toHaveLength(7);
+    expect(sanitized.weeklyRoutines).toHaveLength(1);
+    expect(sanitized.activeRoutineId).toBeNull(); // dangling ID coerced to null
+    expect(sanitized.routineLastEvaluatedDate).toBe('2026-12-15');
     expect(sanitized.restDayLog?.['2026-12-14']?.active).toBe(true);
     expect(sanitized.restDayLog?.['bad-date']).toBeUndefined();
     expect('injectedKey' in sanitized).toBe(false);

@@ -129,8 +129,13 @@ export function mergeSyncedSettings(local: Settings, remoteRaw: unknown): Settin
     profileName: remote.profileName,
     heightCm: remote.heightCm,
     targetWeightKg: remote.targetWeightKg,
-    weeklyRoutine: remote.weeklyRoutine ?? local.weeklyRoutine,
-    weeklyGoalWorkouts: remote.weeklyGoalWorkouts ?? local.weeklyGoalWorkouts,
+    weeklyRoutines: remote.weeklyRoutines ?? local.weeklyRoutines,
+    activeRoutineId:
+      remote.activeRoutineId !== undefined ? remote.activeRoutineId : local.activeRoutineId,
+    routineLastEvaluatedDate:
+      remote.routineLastEvaluatedDate !== undefined
+        ? remote.routineLastEvaluatedDate
+        : local.routineLastEvaluatedDate,
     restDayLog: mergedRestDayLog,
     updatedAt: remote.updatedAt,
   };

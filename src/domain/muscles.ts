@@ -319,7 +319,7 @@ function finalizeMuscleBreakdown(
     intensityByMuscle[m] = Math.round((0.76 + ratio * 0.24) * 100) / 100;
   }
   for (const m of secondary) {
-    intensityByMuscle[m] = 0.45;
+    intensityByMuscle[m] = 0.65;
   }
 
   const muscleTags: MuscleTag[] = [

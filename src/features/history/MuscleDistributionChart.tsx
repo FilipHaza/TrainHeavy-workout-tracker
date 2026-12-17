@@ -3,42 +3,37 @@ import { formatDecimal } from '../../domain/numbers';
 
 interface MuscleDistributionChartProps {
   items: MuscleRegionStat[];
-  totalWeightedSets: number;
 }
 
-export function MuscleDistributionChart({
-  items,
-  totalWeightedSets,
-}: MuscleDistributionChartProps) {
-  if (totalWeightedSets === 0 || items.length === 0) {
-    return (
-      <div className="rounded-xl bg-[#1B1B24]/50 p-4 text-center text-xs text-[#8E8EA0]">
-        No completed sets in this time range yet.
-      </div>
-    );
-  }
-
+export function MuscleDistributionChart({ items }: MuscleDistributionChartProps) {
   const maxSets = Math.max(...items.map((item) => item.weightedSets), 1);
 
   return (
     <div className="space-y-3">
       <div className="space-y-2.5">
         {items.map((item) => {
-          const widthPct = Math.max(4, Math.round((item.weightedSets / maxSets) * 100));
+          const isZero = item.weightedSets === 0;
+          const widthPct = isZero
+            ? 0
+            : Math.max(4, Math.round((item.weightedSets / maxSets) * 100));
           return (
             <div key={item.region} className="space-y-1">
               <div className="flex items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
                   <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    className={`h-2.5 w-2.5 shrink-0 rounded-full ${isZero ? 'opacity-35' : ''}`}
                     style={{ backgroundColor: item.color }}
                   />
-                  <span className="truncate font-semibold text-[#F4F4F7]">
+                  <span
+                    className={`truncate font-semibold ${
+                      isZero ? 'text-[#8E8EA0]' : 'text-[#F4F4F7]'
+                    }`}
+                  >
                     {item.label}
                   </span>
                 </div>
                 <div className="shrink-0 tabular-nums text-[#C4C4D0]">
-                  <span className="font-bold text-[#F4F4F7]">
+                  <span className={`font-bold ${isZero ? 'text-[#8E8EA0]' : 'text-[#F4F4F7]'}`}>
                     {formatDecimal(item.weightedSets)}
                   </span>{' '}
                   <span className="text-[#8E8EA0]">sets</span>
@@ -48,13 +43,15 @@ export function MuscleDistributionChart({
                 </div>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
-                <div
-                  className="h-full rounded-full transition-all"
-                  style={{
-                    width: `${widthPct}%`,
-                    backgroundColor: item.color,
-                  }}
-                />
+                {!isZero && (
+                  <div
+                    className="h-full rounded-full transition-all"
+                    style={{
+                      width: `${widthPct}%`,
+                      backgroundColor: item.color,
+                    }}
+                  />
+                )}
               </div>
             </div>
           );

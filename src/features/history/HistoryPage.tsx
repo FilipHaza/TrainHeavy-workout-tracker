@@ -11,7 +11,7 @@ import { toLocalDateKey } from '../../domain/calendar';
 import { formatMonthYear, formatShortWeekdayDate } from '../../domain/dates';
 import { calculateSetVolume } from '../../domain/metrics';
 import { formatDecimal, formatDuration } from '../../domain/numbers';
-import { isEffectiveRestDay } from '../../domain/routine';
+import { getActiveRoutine, isEffectiveRestDay } from '../../domain/routine';
 import type { Workout } from '../../domain/types';
 import { countLogicalSets } from '../../domain/unilateral';
 import { useAppUiStore } from '../../stores/useAppUiStore';
@@ -123,8 +123,9 @@ export function HistoryPage() {
     else setViewMonthYear(viewYear, viewMonth + 1);
   };
 
-  const monthTitle = formatMonthYear(viewYear, viewMonth);
   const todayKey = useMemo(() => toLocalDateKey(new Date()), []);
+  const monthTitle = formatMonthYear(viewYear, viewMonth);
+  const activeRoutine = useMemo(() => getActiveRoutine(settings), [settings]);
 
   return (
     <div className="space-y-5">
@@ -243,7 +244,7 @@ export function HistoryPage() {
               count === 0 &&
               isEffectiveRestDay(cell.key, {
                 restDayLog: settings?.restDayLog,
-                routine: settings?.weeklyRoutine,
+                activeRoutine,
                 todayKey,
               });
 

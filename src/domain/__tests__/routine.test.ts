@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   addDaysToDateKey,
   computeStreakStats,
-  createDefaultWeeklyRoutine,
+  createEmptyRoutineDays,
+  getActiveRoutine,
   getDayPlan,
   getEffectiveWeeklyGoal,
   getWeekdayIndex,
@@ -28,29 +29,55 @@ function makeWorkout(dateKey: string, id = `w-${dateKey}`): Workout {
   };
 }
 
-function makeRoutine(enabled = true, lastEvaluatedDate: string | null = '2026-12-07'): WeeklyRoutine {
-  const base = createDefaultWeeklyRoutine();
+function makeRoutine(id = 'r1', name = 'Upper / Lower'): WeeklyRoutine {
+  // Mon, Tue, Thu = workout; Wed, Fri, Sat, Sun = rest
   return {
-    ...base,
-    enabled,
-    lastEvaluatedDate,
+    id,
+    name,
+    days: [
+      { kind: 'workout', templateId: 'tpl-upper-a' },
+      { kind: 'workout', templateId: 'tpl-lower-a' },
+      { kind: 'rest' },
+      { kind: 'workout', templateId: 'tpl-calisthenics-core' },
+      { kind: 'rest' },
+      { kind: 'rest' },
+      { kind: 'rest' },
+    ],
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
   };
 }
 
-describe('Weekly Routine, Rest Days & Streak', () => {
-  it('maps weekday indices Monday=0 through Sunday=6', () => {
+describe('Multi-Routine Weekly Schedules, Rest Days & Streak', () => {
+  it('maps weekday indices Monday=0 through Sunday=6 and creates empty routine days', () => {
     // 2026-12-14 is Monday
     expect(getWeekdayIndex('2026-12-14')).toBe(0);
     expect(getWeekdayIndex('2026-12-15')).toBe(1);
     expect(getWeekdayIndex('2026-12-16')).toBe(2);
     expect(getWeekdayIndex('2026-12-20')).toBe(6);
     expect(addDaysToDateKey('2026-12-14', 6)).toBe('2026-12-20');
+    expect(createEmptyRoutineDays()).toHaveLength(7);
+    expect(createEmptyRoutineDays().every((d) => d.kind === 'rest')).toBe(true);
   });
 
-  it('starts fresh on initial enable without backfilling past days', () => {
-    const routine = makeRoutine(true, null);
+  it('resolves active routine and returns null weekly goal when no routine is active', () => {
+    const r1 = makeRoutine('r1', 'Routine 1');
+    const r2 = makeRoutine('r2', 'Routine 2');
+
+    expect(getActiveRoutine({ weeklyRoutines: [], activeRoutineId: null })).toBeNull();
+    expect(getEffectiveWeeklyGoal({ weeklyRoutines: [r1, r2], activeRoutineId: null })).toBeNull();
+    expect(getEffectiveWeeklyGoal({ weeklyRoutines: [r1, r2], activeRoutineId: 'missing' })).toBeNull();
+
+    const active = getActiveRoutine({ weeklyRoutines: [r1, r2], activeRoutineId: 'r2' });
+    expect(active?.id).toBe('r2');
+    expect(getEffectiveWeeklyGoal({ weeklyRoutines: [r1, r2], activeRoutineId: 'r2' })).toBe(3);
+  });
+
+  it('starts fresh on initial activation without backfilling past days', () => {
+    const routine = makeRoutine();
     const res = materializeScheduledRestDays({
-      routine,
+      activeRoutine: routine,
+      lastEvaluatedDate: null,
       restDayLog: {},
       completedDateKeys: new Set(),
       todayKey: '2026-12-16',
@@ -58,23 +85,21 @@ describe('Weekly Routine, Rest Days & Streak', () => {
     });
 
     expect(res.changed).toBe(true);
-    expect(res.nextRoutine?.lastEvaluatedDate).toBe('2026-12-16');
+    expect(res.nextLastEvaluatedDate).toBe('2026-12-16');
     expect(Object.keys(res.nextRestDayLog)).toHaveLength(0);
   });
 
   it('materializes elapsed scheduled rest days idempotently, respecting tombstones and workouts', () => {
-    // Default routine has Wed(2), Fri(4), Sat(5), Sun(6) as rest
-    // Range: 2026-12-07 (Mon) .. 2026-12-13 (Sun), todayKey = 2026-12-14 (Mon)
-    const routine = makeRoutine(true, '2026-12-07');
+    const routine = makeRoutine();
     const existingLog: Record<string, RestDayRecord> = {
       // User explicitly removed rest day on Fri 2026-12-11
       '2026-12-11': { active: false, source: 'manual', updatedAt: '2026-12-11T12:00:00.000Z' },
     };
-    // User worked out on Sat 2026-12-12 even though it was scheduled rest
     const completedDateKeys = new Set(['2026-12-12']);
 
     const first = materializeScheduledRestDays({
-      routine,
+      activeRoutine: routine,
+      lastEvaluatedDate: '2026-12-07',
       restDayLog: existingLog,
       completedDateKeys,
       todayKey: '2026-12-14',
@@ -82,18 +107,16 @@ describe('Weekly Routine, Rest Days & Streak', () => {
     });
 
     expect(first.changed).toBe(true);
-    expect(first.nextRoutine?.lastEvaluatedDate).toBe('2026-12-14');
-    // Wed 12-09 and Sun 12-13 materialized
+    expect(first.nextLastEvaluatedDate).toBe('2026-12-14');
     expect(first.nextRestDayLog['2026-12-09']?.active).toBe(true);
     expect(first.nextRestDayLog['2026-12-09']?.source).toBe('routine');
     expect(first.nextRestDayLog['2026-12-13']?.active).toBe(true);
-    // Tombstone preserved, workout day not overwritten
     expect(first.nextRestDayLog['2026-12-11']?.active).toBe(false);
     expect(first.nextRestDayLog['2026-12-12']).toBeUndefined();
 
-    // Second run on same day is a no-op
     const second = materializeScheduledRestDays({
-      routine: first.nextRoutine,
+      activeRoutine: routine,
+      lastEvaluatedDate: first.nextLastEvaluatedDate,
       restDayLog: first.nextRestDayLog,
       completedDateKeys,
       todayKey: '2026-12-14',
@@ -102,26 +125,23 @@ describe('Weekly Routine, Rest Days & Streak', () => {
     expect(second.changed).toBe(false);
   });
 
-  it('keeps past materialized rest days immutable when routine is edited or disabled', () => {
+  it('keeps past materialized rest days immutable when active routine is switched or deactivated', () => {
     const restDayLog: Record<string, RestDayRecord> = {
       '2026-12-09': { active: true, source: 'routine', updatedAt: '2026-12-10T00:00:00.000Z' },
     };
-    const disabledRoutine = makeRoutine(false, null);
 
-    // Past logged rest day stays true even with routine disabled
     expect(
       isEffectiveRestDay('2026-12-09', {
         restDayLog,
-        routine: disabledRoutine,
+        activeRoutine: null,
         todayKey: '2026-12-16',
       }),
     ).toBe(true);
 
-    // Future day does not use disabled routine
     expect(
       isEffectiveRestDay('2026-12-18', {
         restDayLog,
-        routine: disabledRoutine,
+        activeRoutine: null,
         todayKey: '2026-12-16',
       }),
     ).toBe(false);
@@ -133,22 +153,22 @@ describe('Weekly Routine, Rest Days & Streak', () => {
     };
     const workouts = [makeWorkout('2026-12-11'), makeWorkout('2026-12-13')];
 
-    // Today is 2026-12-14 (no workout yet -> grace period checks yesterday 12-13 -> bridges 12-12 -> 12-11)
     const graceStats = computeStreakStats({
       completedWorkouts: workouts,
-      settings: { weeklyRoutine: makeRoutine(false, null), weeklyGoalWorkouts: 3, restDayLog },
+      settings: { weeklyRoutines: [], activeRoutineId: null, restDayLog },
       todayKey: '2026-12-14',
     });
     expect(graceStats.currentStreak).toBe(2);
     expect(graceStats.longestStreak).toBe(2);
     expect(graceStats.isRestBridgedToday).toBe(false);
+    expect(graceStats.weeklyGoal).toBeNull();
+    expect(graceStats.weeklyStreak).toBe(0);
 
-    // If today is a scheduled/manual rest day, isRestBridgedToday is true
     const restTodayStats = computeStreakStats({
       completedWorkouts: workouts,
       settings: {
-        weeklyRoutine: makeRoutine(false, null),
-        weeklyGoalWorkouts: 3,
+        weeklyRoutines: [],
+        activeRoutineId: null,
         restDayLog: {
           ...restDayLog,
           '2026-12-14': { active: true, source: 'manual', updatedAt: '2026-12-14T08:00:00.000Z' },
@@ -159,7 +179,6 @@ describe('Weekly Routine, Rest Days & Streak', () => {
     expect(restTodayStats.currentStreak).toBe(2);
     expect(restTodayStats.isRestBridgedToday).toBe(true);
 
-    // 7 consecutive rest days reset the streak
     const sevenRestLog: Record<string, RestDayRecord> = {};
     for (let i = 1; i <= 7; i += 1) {
       const k = addDaysToDateKey('2026-12-10', i);
@@ -167,53 +186,47 @@ describe('Weekly Routine, Rest Days & Streak', () => {
     }
     const resetStats = computeStreakStats({
       completedWorkouts: [makeWorkout('2026-12-10')],
-      settings: { weeklyRoutine: makeRoutine(false, null), weeklyGoalWorkouts: 3, restDayLog: sevenRestLog },
+      settings: { weeklyRoutines: [], activeRoutineId: null, restDayLog: sevenRestLog },
       todayKey: '2026-12-17',
     });
     expect(resetStats.currentStreak).toBe(0);
     expect(resetStats.longestStreak).toBe(1);
 
-    // Rest-only history with 0 workouts returns 0
     const zeroStats = computeStreakStats({
       completedWorkouts: [],
-      settings: { weeklyRoutine: makeRoutine(false, null), weeklyGoalWorkouts: 3, restDayLog: sevenRestLog },
+      settings: { weeklyRoutines: [], activeRoutineId: null, restDayLog: sevenRestLog },
       todayKey: '2026-12-17',
     });
     expect(zeroStats.currentStreak).toBe(0);
     expect(zeroStats.longestStreak).toBe(0);
   });
 
-  it('derives effective weekly goal, weekly streak, and 8-week average', () => {
-    const routineOn = makeRoutine(true, '2026-12-14'); // 3 workout days in default
-    expect(getEffectiveWeeklyGoal({ weeklyRoutine: routineOn, weeklyGoalWorkouts: 5 })).toBe(3);
-    expect(getEffectiveWeeklyGoal({ weeklyRoutine: { ...routineOn, enabled: false }, weeklyGoalWorkouts: 5 })).toBe(5);
-
+  it('derives weekly streak and 8-week average from active routine', () => {
+    const routine = makeRoutine('r1', 'Upper / Lower'); // 3 workout days
     const workouts = [
-      // Week of 2026-12-07 (3 sessions -> meets goal 3)
       makeWorkout('2026-12-07'),
       makeWorkout('2026-12-08'),
       makeWorkout('2026-12-10'),
-      // Week of 2026-12-14 (2 sessions so far, today is Wed 2026-12-16)
       makeWorkout('2026-12-14'),
       makeWorkout('2026-12-15'),
     ];
     const stats = computeStreakStats({
       completedWorkouts: workouts,
-      settings: { weeklyRoutine: routineOn, weeklyGoalWorkouts: 4, restDayLog: {} },
+      settings: { weeklyRoutines: [routine], activeRoutineId: 'r1', restDayLog: {} },
       todayKey: '2026-12-16',
     });
     expect(stats.weeklyCompleted).toBe(2);
     expect(stats.weeklyGoal).toBe(3);
-    expect(stats.weeklyStreak).toBe(1); // Previous full week met goal
-    expect(stats.avgWorkoutsPerWeek).toBe(2.5); // 5 workouts across 2 active weeks
+    expect(stats.weeklyStreak).toBe(1);
+    expect(stats.avgWorkoutsPerWeek).toBe(2.5);
   });
 
   it('resolves getDayPlan gracefully when scheduled template is missing', () => {
-    const routine = makeRoutine(true, '2026-12-14');
+    const routine = makeRoutine();
     const plan = getDayPlan('2026-12-14', {
       completedDateKeys: new Set(),
       restDayLog: {},
-      routine,
+      activeRoutine: routine,
       templatesById: new Map<string, Template>(),
       todayKey: '2026-12-14',
     });

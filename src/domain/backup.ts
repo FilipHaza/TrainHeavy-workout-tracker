@@ -296,36 +296,50 @@ function sanitizeBodyWeightEntry(raw: unknown): BodyWeightEntry | null {
   };
 }
 
-function sanitizeWeeklyRoutine(raw: unknown): WeeklyRoutine | undefined {
-  if (!isRecord(raw)) return undefined;
-  if (typeof raw.enabled !== 'boolean') return undefined;
-  if (!Array.isArray(raw.days) || raw.days.length !== 7) return undefined;
+function sanitizeWeeklyRoutines(raw: unknown): WeeklyRoutine[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: WeeklyRoutine[] = [];
+  const seenIds = new Set<string>();
 
-  const days: RoutineDaySlot[] = [];
-  for (const slot of raw.days) {
-    if (!isRecord(slot)) return undefined;
-    if (slot.kind === 'rest') {
-      days.push({ kind: 'rest' });
-    } else if (slot.kind === 'workout') {
-      days.push({
-        kind: 'workout',
-        templateId: isNullableString(slot.templateId) ? slot.templateId : null,
-      });
-    } else {
-      return undefined;
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    if (!isNonEmptyString(item.id) || !isNonEmptyString(item.name)) continue;
+    if (seenIds.has(item.id)) continue;
+    if (!Array.isArray(item.days) || item.days.length !== 7) continue;
+    if (typeof item.createdAt !== 'string' || typeof item.updatedAt !== 'string') continue;
+
+    const days: RoutineDaySlot[] = [];
+    let validDays = true;
+    for (const slot of item.days) {
+      if (!isRecord(slot)) {
+        validDays = false;
+        break;
+      }
+      if (slot.kind === 'rest') {
+        days.push({ kind: 'rest' });
+      } else if (slot.kind === 'workout') {
+        days.push({
+          kind: 'workout',
+          templateId: isNullableString(slot.templateId) ? slot.templateId : null,
+        });
+      } else {
+        validDays = false;
+        break;
+      }
     }
+    if (!validDays) continue;
+
+    seenIds.add(item.id);
+    out.push({
+      id: item.id,
+      name: item.name.trim().slice(0, 80),
+      days: days as WeeklyRoutine['days'],
+      createdAt: item.createdAt,
+      updatedAt: item.updatedAt,
+    });
   }
 
-  const lastEvaluatedDate =
-    typeof raw.lastEvaluatedDate === 'string' && ISO_DATE_RE.test(raw.lastEvaluatedDate)
-      ? raw.lastEvaluatedDate
-      : null;
-
-  return {
-    enabled: raw.enabled,
-    days: days as WeeklyRoutine['days'],
-    lastEvaluatedDate,
-  };
+  return out;
 }
 
 function sanitizeRestDayLog(raw: unknown): Record<string, RestDayRecord> | undefined {
@@ -377,10 +391,20 @@ export function sanitizeBackupSettings(raw: unknown): Settings {
       ? Math.round(rec.targetWeightKg * 100) / 100
       : null;
 
-  const weeklyRoutine = sanitizeWeeklyRoutine(rec.weeklyRoutine);
-  const weeklyGoalWorkouts =
-    typeof rec.weeklyGoalWorkouts === 'number' && Number.isFinite(rec.weeklyGoalWorkouts)
-      ? Math.min(7, Math.max(1, Math.round(rec.weeklyGoalWorkouts)))
+  const weeklyRoutines = sanitizeWeeklyRoutines(rec.weeklyRoutines);
+  const activeRoutineId =
+    rec.activeRoutineId !== undefined || weeklyRoutines !== undefined
+      ? typeof rec.activeRoutineId === 'string' &&
+        (!weeklyRoutines || weeklyRoutines.some((r) => r.id === rec.activeRoutineId))
+        ? rec.activeRoutineId
+        : null
+      : undefined;
+  const routineLastEvaluatedDate =
+    rec.routineLastEvaluatedDate !== undefined
+      ? typeof rec.routineLastEvaluatedDate === 'string' &&
+        ISO_DATE_RE.test(rec.routineLastEvaluatedDate)
+        ? rec.routineLastEvaluatedDate
+        : null
       : undefined;
   const restDayLog = sanitizeRestDayLog(rec.restDayLog);
 
@@ -403,8 +427,9 @@ export function sanitizeBackupSettings(raw: unknown): Settings {
       typeof rec.muscleTaxonomyVersion === 'number' && Number.isFinite(rec.muscleTaxonomyVersion)
         ? Math.round(rec.muscleTaxonomyVersion)
         : undefined,
-    ...(weeklyRoutine !== undefined ? { weeklyRoutine } : {}),
-    ...(weeklyGoalWorkouts !== undefined ? { weeklyGoalWorkouts } : {}),
+    ...(weeklyRoutines !== undefined ? { weeklyRoutines } : {}),
+    ...(activeRoutineId !== undefined ? { activeRoutineId } : {}),
+    ...(routineLastEvaluatedDate !== undefined ? { routineLastEvaluatedDate } : {}),
     ...(restDayLog !== undefined ? { restDayLog } : {}),
     updatedAt: typeof rec.updatedAt === 'string' ? rec.updatedAt : new Date().toISOString(),
   };

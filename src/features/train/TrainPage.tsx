@@ -11,12 +11,12 @@ import { templateRepo } from '../../data/repositories/templateRepo';
 import { workoutRepo } from '../../data/repositories/workoutRepo';
 import { toLocalDateKey } from '../../domain/calendar';
 import { computeTemplateMuscles } from '../../domain/muscles';
-import { createDefaultWeeklyRoutine } from '../../domain/routine';
 import { formatShortDate } from '../../domain/dates';
-import { MUSCLE_LABELS, type Template } from '../../domain/types';
+import { MUSCLE_LABELS, type Template, type WeeklyRoutine } from '../../domain/types';
 import { useAppUiStore } from '../../stores/useAppUiStore';
 import { TemplateEditorSheet } from '../templates/TemplateEditorSheet';
 import { RoutineEditorSheet } from './RoutineEditorSheet';
+import { RoutinesManagerSheet } from './RoutinesManagerSheet';
 import { WeeklyRoutineCard } from './WeeklyRoutineCard';
 
 export function TrainPage() {
@@ -28,7 +28,10 @@ export function TrainPage() {
   const [menuTemplateId, setMenuTemplateId] = useState<string | null>(null);
   const [deletingTemplate, setDeletingTemplate] = useState<Template | null>(null);
   const [expandedMapId, setExpandedMapId] = useState<string | null>(null);
+  const [routineManagerOpen, setRoutineManagerOpen] = useState(false);
   const [routineEditorOpen, setRoutineEditorOpen] = useState(false);
+  const [editingRoutine, setEditingRoutine] = useState<WeeklyRoutine | null>(null);
+  const [deletingRoutine, setDeletingRoutine] = useState<WeeklyRoutine | null>(null);
 
   const settings = useLiveQuery(async () => settingsRepo.get(), []);
   const completedWorkouts = useLiveQuery(async () => workoutRepo.listCompleted(), []);
@@ -119,14 +122,15 @@ export function TrainPage() {
         <WeeklyRoutineCard
           settings={settings}
           templates={templates ?? []}
-          onOpenEditor={() => setRoutineEditorOpen(true)}
-          onQuickToggle={(nextEnabled) => {
-            const base = settings.weeklyRoutine ?? createDefaultWeeklyRoutine();
-            void settingsRepo.saveWeeklyRoutine(
-              { ...base, enabled: nextEnabled },
-              completedDateKeys,
-            );
+          onCreateRoutine={() => {
+            setEditingRoutine(null);
+            setRoutineEditorOpen(true);
           }}
+          onEditRoutine={(routine) => {
+            setEditingRoutine(routine);
+            setRoutineEditorOpen(true);
+          }}
+          onOpenManager={() => setRoutineManagerOpen(true)}
         />
       )}
 
@@ -337,15 +341,57 @@ export function TrainPage() {
         />
       )}
 
+      {routineManagerOpen && settings && (
+        <RoutinesManagerSheet
+          open
+          onClose={() => setRoutineManagerOpen(false)}
+          routines={settings.weeklyRoutines ?? []}
+          activeRoutineId={settings.activeRoutineId ?? null}
+          onActivate={async (routineId) => {
+            await settingsRepo.setActiveRoutine(routineId, completedDateKeys);
+            pushToast(routineId ? 'Routine activated!' : 'Routine deactivated.', 'info');
+          }}
+          onEdit={(routine) => {
+            setRoutineManagerOpen(false);
+            setEditingRoutine(routine);
+            setRoutineEditorOpen(true);
+          }}
+          onDelete={(routine) => setDeletingRoutine(routine)}
+          onCreateNew={() => {
+            setRoutineManagerOpen(false);
+            setEditingRoutine(null);
+            setRoutineEditorOpen(true);
+          }}
+        />
+      )}
+
       {routineEditorOpen && settings && (
         <RoutineEditorSheet
+          key={editingRoutine?.id ?? 'new'}
           open
           onClose={() => setRoutineEditorOpen(false)}
-          settings={settings}
+          editingRoutine={editingRoutine}
+          isCurrentlyActive={Boolean(
+            editingRoutine && settings.activeRoutineId === editingRoutine.id,
+          )}
           templates={templates ?? []}
           completedDateKeys={completedDateKeys}
         />
       )}
+
+      <ConfirmDialog
+        open={Boolean(deletingRoutine)}
+        title="Delete Routine?"
+        description={`“${deletingRoutine?.name ?? ''}” will be removed. Past rest days already logged remain in your History.`}
+        confirmLabel="Delete"
+        onConfirm={async () => {
+          if (!deletingRoutine) return;
+          await settingsRepo.deleteRoutine(deletingRoutine.id, completedDateKeys);
+          pushToast(`Deleted “${deletingRoutine.name}”`, 'info');
+          setDeletingRoutine(null);
+        }}
+        onCancel={() => setDeletingRoutine(null)}
+      />
 
       <ConfirmDialog
         open={Boolean(deletingTemplate)}

@@ -27,6 +27,7 @@ import { computeWorkoutsMuscles } from '../../domain/muscles';
 import { formatDecimal, formatDuration } from '../../domain/numbers';
 import {
   computeStreakStats,
+  getActiveRoutine,
   getDayPlan,
   getEffectiveWeeklyGoal,
   isEffectiveRestDay,
@@ -94,7 +95,7 @@ export function HomePage() {
         longestStreak: 0,
         isRestBridgedToday: false,
         weeklyCompleted: 0,
-        weeklyGoal: 3,
+        weeklyGoal: null,
         weeklyStreak: 0,
         avgWorkoutsPerWeek: 0,
       };
@@ -106,18 +107,19 @@ export function HomePage() {
     });
   }, [completedWorkouts, settings, todayKey]);
 
-  const weeklyGoal = settings ? getEffectiveWeeklyGoal(settings) : 3;
+  const activeRoutine = useMemo(() => getActiveRoutine(settings), [settings]);
+  const weeklyGoal = useMemo(() => getEffectiveWeeklyGoal(settings), [settings]);
 
   const todayPlan = useMemo(
     () =>
       getDayPlan(todayKey, {
         completedDateKeys,
         restDayLog: settings?.restDayLog,
-        routine: settings?.weeklyRoutine,
+        activeRoutine,
         templatesById,
         todayKey,
       }),
-    [todayKey, completedDateKeys, settings?.restDayLog, settings?.weeklyRoutine, templatesById],
+    [todayKey, completedDateKeys, settings?.restDayLog, activeRoutine, templatesById],
   );
 
   const selectedDayPlan = useMemo(() => {
@@ -125,20 +127,20 @@ export function HomePage() {
     return getDayPlan(selectedDayKey, {
       completedDateKeys,
       restDayLog: settings?.restDayLog,
-      routine: settings?.weeklyRoutine,
+      activeRoutine,
       templatesById,
       todayKey,
     });
-  }, [selectedDayKey, completedDateKeys, settings?.restDayLog, settings?.weeklyRoutine, templatesById, todayKey]);
+  }, [selectedDayKey, completedDateKeys, settings?.restDayLog, activeRoutine, templatesById, todayKey]);
 
   const isSelectedEffectiveRest = useMemo(() => {
     if (!selectedDayKey) return false;
     return isEffectiveRestDay(selectedDayKey, {
       restDayLog: settings?.restDayLog,
-      routine: settings?.weeklyRoutine,
+      activeRoutine,
       todayKey,
     });
-  }, [selectedDayKey, settings?.restDayLog, settings?.weeklyRoutine, todayKey]);
+  }, [selectedDayKey, settings?.restDayLog, activeRoutine, todayKey]);
 
   const weekWorkouts = useMemo(
     () => weekDays.flatMap((d) => workoutsByDay.get(d.dateKey) ?? []),
@@ -403,17 +405,27 @@ export function HomePage() {
           </div>
           <div className="mt-1 text-xl font-extrabold tabular-nums text-[#3B82F6]">
             {weekWorkouts.length}
-            <span className="text-xs font-semibold text-[#8E8EA0]"> / {weeklyGoal}</span>
+            {weeklyGoal !== null && (
+              <span className="text-xs font-semibold text-[#8E8EA0]"> / {weeklyGoal}</span>
+            )}
           </div>
-          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
-            <div
-              className={`h-full rounded-full transition-all ${
-                weekWorkouts.length >= weeklyGoal ? 'bg-[#10B981]' : 'bg-[#3B82F6]'
-              }`}
-              style={{ width: `${Math.min(100, Math.round((weekWorkouts.length / weeklyGoal) * 100))}%` }}
-            />
-          </div>
-          <div className="mt-1 text-[10px] text-[#555568]">Total: {totalWorkouts}</div>
+          {weeklyGoal !== null ? (
+            <>
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    weekWorkouts.length >= weeklyGoal ? 'bg-[#10B981]' : 'bg-[#3B82F6]'
+                  }`}
+                  style={{ width: `${Math.min(100, Math.round((weekWorkouts.length / weeklyGoal) * 100))}%` }}
+                />
+              </div>
+              <div className="mt-1 text-[10px] text-[#555568]">Total: {totalWorkouts}</div>
+            </>
+          ) : (
+            <div className="mt-0.5 text-[10px] text-[#555568]">
+              {weekWorkouts.length === 1 ? 'session' : 'sessions'} · Total: {totalWorkouts}
+            </div>
+          )}
         </div>
 
         <button
@@ -497,7 +509,7 @@ export function HomePage() {
             const dayPlan = getDayPlan(day.dateKey, {
               completedDateKeys,
               restDayLog: settings?.restDayLog,
-              routine: settings?.weeklyRoutine,
+              activeRoutine,
               templatesById,
               todayKey,
             });

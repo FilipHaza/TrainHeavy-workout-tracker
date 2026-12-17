@@ -91,11 +91,11 @@ export function MuscleBodyMap({
         strokeOpacity = 1;
         strokeWidth = isSelected ? 0.42 : 0.26;
       } else if (isSecondary) {
-        fill = '#38BDF8';
-        fillOpacity = intensityByMuscle?.[muscle] ?? 0.45;
-        stroke = isSelected ? '#93C5FD' : '#38BDF8';
-        strokeOpacity = isSelected ? 1 : 0.62;
-        strokeWidth = isSelected ? 0.4 : 0.22;
+        fill = '#A855F7';
+        fillOpacity = intensityByMuscle?.[muscle] ?? 0.65;
+        stroke = isSelected ? '#E9D5FF' : '#C084FC';
+        strokeOpacity = isSelected ? 1 : 0.78;
+        strokeWidth = isSelected ? 0.4 : 0.24;
       } else if (isSelected) {
         fill = '#323244';
         stroke = '#8E8EA0';
@@ -148,7 +148,7 @@ export function MuscleBodyMap({
             Primary
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-[#38BDF8]/70" />
+            <span className="h-2 w-2 rounded-full bg-[#A855F7]" />
             Secondary
           </span>
         </div>
@@ -216,8 +216,8 @@ export function MuscleBodyMap({
                       ? 'border-[#60A5FA] bg-[#3B82F6]/30 text-white'
                       : 'border-[#3B82F6]/35 bg-[#3B82F6]/15 text-[#60A5FA]'
                     : active
-                      ? 'border-[#38BDF8] bg-[#38BDF8]/25 text-white'
-                      : 'border-[#38BDF8]/25 bg-[#38BDF8]/10 text-[#38BDF8]'
+                      ? 'border-[#C084FC] bg-[#A855F7]/30 text-white'
+                      : 'border-[#A855F7]/30 bg-[#A855F7]/15 text-[#C084FC]'
                 }`}
               >
                 <span>{MUSCLE_LABELS[tag.muscle]}</span>
@@ -284,10 +284,10 @@ export function MuscleBodyMini({
         fillOpacity = intensityByMuscle?.[muscle] ?? 0.94;
         stroke = '#60A5FA';
       } else if (isSecondary) {
-        fill = '#38BDF8';
-        fillOpacity = intensityByMuscle?.[muscle] ?? 0.45;
-        stroke = '#38BDF8';
-        strokeOpacity = 0.6;
+        fill = '#A855F7';
+        fillOpacity = intensityByMuscle?.[muscle] ?? 0.65;
+        stroke = '#C084FC';
+        strokeOpacity = 0.78;
       }
 
       return (

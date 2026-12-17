@@ -20,20 +20,23 @@ export const WEEKDAY_NAMES = [
 
 export const WEEKDAY_SHORT = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'] as const;
 
-export function createDefaultWeeklyRoutine(): WeeklyRoutine {
-  return {
-    enabled: false,
-    days: [
-      { kind: 'workout', templateId: 'tpl-upper-a' },
-      { kind: 'workout', templateId: 'tpl-lower-a' },
-      { kind: 'rest' },
-      { kind: 'workout', templateId: 'tpl-calisthenics-core' },
-      { kind: 'rest' },
-      { kind: 'rest' },
-      { kind: 'rest' },
-    ],
-    lastEvaluatedDate: null,
-  };
+export function createEmptyRoutineDays(): WeeklyRoutine['days'] {
+  return [
+    { kind: 'rest' },
+    { kind: 'rest' },
+    { kind: 'rest' },
+    { kind: 'rest' },
+    { kind: 'rest' },
+    { kind: 'rest' },
+    { kind: 'rest' },
+  ];
+}
+
+export function getActiveRoutine(
+  settings: Pick<Settings, 'weeklyRoutines' | 'activeRoutineId'> | undefined,
+): WeeklyRoutine | null {
+  if (!settings?.activeRoutineId || !settings.weeklyRoutines) return null;
+  return settings.weeklyRoutines.find((r) => r.id === settings.activeRoutineId) ?? null;
 }
 
 export function parseDateKeyLocal(dateKey: string): Date {
@@ -58,63 +61,61 @@ export function diffDaysBetweenDateKeys(fromKey: string, toKey: string): number 
 }
 
 export function getEffectiveWeeklyGoal(
-  settings: Pick<Settings, 'weeklyRoutine' | 'weeklyGoalWorkouts'>,
-): number {
-  if (settings.weeklyRoutine?.enabled) {
-    const workoutDays = settings.weeklyRoutine.days.filter((s) => s.kind === 'workout').length;
-    return Math.max(1, workoutDays);
-  }
-  return Math.min(7, Math.max(1, Math.round(settings.weeklyGoalWorkouts ?? 3)));
+  settings: Pick<Settings, 'weeklyRoutines' | 'activeRoutineId'> | undefined,
+): number | null {
+  const active = getActiveRoutine(settings);
+  if (!active) return null;
+  const workoutDays = active.days.filter((s) => s.kind === 'workout').length;
+  return Math.max(1, workoutDays);
 }
 
 export function materializeScheduledRestDays(params: {
-  routine: WeeklyRoutine | undefined;
+  activeRoutine: WeeklyRoutine | null;
+  lastEvaluatedDate: string | null | undefined;
   restDayLog: Record<string, RestDayRecord> | undefined;
   completedDateKeys: Set<string>;
   todayKey: string;
   nowIso: string;
 }): {
-  nextRoutine: WeeklyRoutine | undefined;
+  nextLastEvaluatedDate: string | null;
   nextRestDayLog: Record<string, RestDayRecord>;
   changed: boolean;
 } {
-  const { routine, restDayLog, completedDateKeys, todayKey, nowIso } = params;
-  if (!routine || !routine.enabled) {
+  const { activeRoutine, lastEvaluatedDate, restDayLog, completedDateKeys, todayKey, nowIso } =
+    params;
+
+  if (!activeRoutine) {
     return {
-      nextRoutine: routine,
+      nextLastEvaluatedDate: lastEvaluatedDate ?? null,
       nextRestDayLog: restDayLog ?? {},
       changed: false,
     };
   }
 
-  if (routine.lastEvaluatedDate === null) {
+  if (!lastEvaluatedDate) {
     return {
-      nextRoutine: {
-        ...routine,
-        lastEvaluatedDate: todayKey,
-      },
+      nextLastEvaluatedDate: todayKey,
       nextRestDayLog: { ...(restDayLog ?? {}) },
       changed: true,
     };
   }
 
-  if (routine.lastEvaluatedDate >= todayKey) {
+  if (lastEvaluatedDate >= todayKey) {
     return {
-      nextRoutine: routine,
+      nextLastEvaluatedDate: lastEvaluatedDate,
       nextRestDayLog: restDayLog ?? {},
       changed: false,
     };
   }
 
   const minStartKey = addDaysToDateKey(todayKey, -365);
-  const startKey =
-    routine.lastEvaluatedDate > minStartKey ? routine.lastEvaluatedDate : minStartKey;
+  const startKey = lastEvaluatedDate > minStartKey ? lastEvaluatedDate : minStartKey;
   const yesterdayKey = addDaysToDateKey(todayKey, -1);
 
   const nextLog: Record<string, RestDayRecord> = { ...(restDayLog ?? {}) };
   let cur = startKey;
   while (cur <= yesterdayKey) {
-    const slot = routine.days[getWeekdayIndex(cur)];
+    const slot = activeRoutine.days[getWeekdayIndex(cur)];
     if (
       slot.kind === 'rest' &&
       !completedDateKeys.has(cur) &&
@@ -130,10 +131,7 @@ export function materializeScheduledRestDays(params: {
   }
 
   return {
-    nextRoutine: {
-      ...routine,
-      lastEvaluatedDate: todayKey,
-    },
+    nextLastEvaluatedDate: todayKey,
     nextRestDayLog: nextLog,
     changed: true,
   };
@@ -143,7 +141,7 @@ export function isEffectiveRestDay(
   dateKey: string,
   params: {
     restDayLog?: Record<string, RestDayRecord>;
-    routine?: WeeklyRoutine;
+    activeRoutine?: WeeklyRoutine | null;
     todayKey: string;
   },
 ): boolean {
@@ -151,8 +149,8 @@ export function isEffectiveRestDay(
   if (rec !== undefined) {
     return rec.active === true;
   }
-  if (dateKey >= params.todayKey && params.routine?.enabled) {
-    return params.routine.days[getWeekdayIndex(dateKey)].kind === 'rest';
+  if (dateKey >= params.todayKey && params.activeRoutine) {
+    return params.activeRoutine.days[getWeekdayIndex(dateKey)].kind === 'rest';
   }
   return false;
 }
@@ -177,12 +175,12 @@ export function getDayPlan(
   params: {
     completedDateKeys: Set<string>;
     restDayLog?: Record<string, RestDayRecord>;
-    routine?: WeeklyRoutine;
+    activeRoutine?: WeeklyRoutine | null;
     templatesById: Map<string, Template>;
     todayKey: string;
   },
 ): DayPlan {
-  const { completedDateKeys, restDayLog, routine, templatesById, todayKey } = params;
+  const { completedDateKeys, restDayLog, activeRoutine, templatesById, todayKey } = params;
 
   if (completedDateKeys.has(dateKey)) {
     return {
@@ -205,8 +203,8 @@ export function getDayPlan(
     };
   }
 
-  if (dateKey >= todayKey && routine?.enabled) {
-    const slot = routine.days[getWeekdayIndex(dateKey)];
+  if (dateKey >= todayKey && activeRoutine) {
+    const slot = activeRoutine.days[getWeekdayIndex(dateKey)];
     if (slot.kind === 'rest') {
       if (rec?.active === false) {
         return {
@@ -250,14 +248,14 @@ export interface StreakStats {
   longestStreak: number;
   isRestBridgedToday: boolean;
   weeklyCompleted: number;
-  weeklyGoal: number;
+  weeklyGoal: number | null;
   weeklyStreak: number;
   avgWorkoutsPerWeek: number;
 }
 
 export function computeStreakStats(params: {
   completedWorkouts: Workout[];
-  settings: Pick<Settings, 'weeklyRoutine' | 'weeklyGoalWorkouts' | 'restDayLog'>;
+  settings: Pick<Settings, 'weeklyRoutines' | 'activeRoutineId' | 'restDayLog'>;
   todayKey: string;
 }): StreakStats {
   const { completedWorkouts, settings, todayKey } = params;
@@ -298,7 +296,7 @@ export function computeStreakStats(params: {
 
   const restParams = {
     restDayLog: settings.restDayLog,
-    routine: settings.weeklyRoutine,
+    activeRoutine: getActiveRoutine(settings),
     todayKey,
   };
 
@@ -351,20 +349,22 @@ export function computeStreakStats(params: {
     scanKey = addDaysToDateKey(scanKey, 1);
   }
 
-  // Weekly streak (consecutive Mon-Sun weeks meeting weeklyGoal)
+  // Weekly streak (consecutive Mon-Sun weeks meeting active routine's workout days)
   const earliestMondayKey = toLocalDateKey(getMondayOfWeek(parseDateKeyLocal(earliestKey)));
   let weeklyStreak = 0;
-  let wk =
-    weeklyCompleted >= weeklyGoal
-      ? currentMondayKey
-      : addDaysToDateKey(currentMondayKey, -7);
+  if (weeklyGoal !== null) {
+    let wk =
+      weeklyCompleted >= weeklyGoal
+        ? currentMondayKey
+        : addDaysToDateKey(currentMondayKey, -7);
 
-  while (wk >= earliestMondayKey) {
-    if ((sessionsByMonday.get(wk) ?? 0) >= weeklyGoal) {
-      weeklyStreak += 1;
-      wk = addDaysToDateKey(wk, -7);
-    } else {
-      break;
+    while (wk >= earliestMondayKey) {
+      if ((sessionsByMonday.get(wk) ?? 0) >= weeklyGoal) {
+        weeklyStreak += 1;
+        wk = addDaysToDateKey(wk, -7);
+      } else {
+        break;
+      }
     }
   }
 

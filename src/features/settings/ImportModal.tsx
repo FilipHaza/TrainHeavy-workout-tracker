@@ -344,7 +344,14 @@ export function ImportModal({ open, onClose }: ImportModalProps) {
                     name="rawCsv"
                     spellCheck={false}
                     value={rawCsv}
-                    onChange={(e) => setRawCsv(e.target.value)}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      if (next.length > MAX_IMPORT_FILE_BYTES) {
+                        pushToast('Pasted CSV exceeds the 20 MB size limit.', 'warning');
+                        return;
+                      }
+                      setRawCsv(next);
+                    }}
                     rows={5}
                     placeholder="date,workout_name,exercise,set_type,weight_kg,reps,duration_sec,rir,notes&#10;2026-10-01,Upper A,Barbell Bench Press,working,80,8,,1.5,"
                     className="w-full rounded-xl border border-white/[0.08] bg-[#1B1B24] p-3 font-mono text-xs text-[#F4F4F7] placeholder:text-[#555568] focus:border-[#3B82F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"

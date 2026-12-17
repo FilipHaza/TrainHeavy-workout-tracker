@@ -22,11 +22,11 @@ Offline-first, mobile-first **PWA workout tracker** for gym strength training an
 - **Home Weekly Dashboard, Weekly Routines & Streak**:
   - Create and manage multiple named Mon–Sun **Weekly Routines** in the **Train** tab (with at most one active routine at a time), featuring immutable past rest-day history.
   - Today's Plan strip on **Home** with 1-tap template launch, pause-model **Workout Streak** (completed workouts increment, scheduled or manual Rest Days preserve/bridge up to 6 consecutive days, with a today grace period), and day-level manual Rest Day toggling.
-  - Interactive Mon–Sun weekly calendar with completed workout drill-down and active routine progress.
+  - Summary cards for **Streak** (current/best streak) and **Workouts This Week** progress against the active routine or fallback weekly goal, plus an interactive Mon–Sun weekly calendar with completed workout drill-down.
   - Weekly **18-muscle anatomical body map** showing primary/secondary muscle volume trained that week.
   - Profile settings (name, height, goal weight) and bodyweight log with trend chart.
 - **Anatomical Muscle Body Maps**:
-  - 18-muscle granular split (`upper_chest`, `lower_chest`, `front_delts`, `side_delts`, `rear_delts`, `lats`, `upper_back`, `lower_back`, `biceps`, `triceps`, `forearms`, `abs`, `obliques`, `quads`, `hamstrings`, `glutes`, `adductors`, `calves`) rendered on front & back SVG silhouettes.
+  - Built-in custom front & back SVG anatomical silhouettes (155 vector paths, zero external SVG library dependency) mapped to TrainHeavy's 18-muscle granular split (`upper_chest`, `lower_chest`, `front_delts`, `side_delts`, `rear_delts`, `lats`, `upper_back`, `lower_back`, `biceps`, `triceps`, `forearms`, `abs`, `obliques`, `quads`, `hamstrings`, `glutes`, `adductors`, `calves`), with blue primary and violet secondary muscle highlighting.
   - Shown on individual exercises, workout templates, finished workouts, and the Home weekly overview.
 - **Strength & Calisthenics Tracking**:
   - Supports `weight_reps`, `bodyweight_reps`, `weighted_bodyweight (+kg)`, `assisted_bodyweight (-kg)`, `duration (MM:SS)`, and `weighted_duration (+kg & MM:SS)`.

@@ -382,10 +382,10 @@ export function HomePage() {
       <section className="grid grid-cols-3 gap-2.5">
         <Link
           to="/history?tab=analytics"
-          className="rounded-2xl border border-white/[0.08] bg-[#121217] p-3 text-left hover:bg-[#16161D] cursor-pointer transition-colors"
+          className="flex flex-col justify-start rounded-2xl border border-white/[0.08] bg-[#121217] p-3 text-left hover:bg-[#16161D] cursor-pointer transition-colors"
         >
-          <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#8E8EA0]">
-            <Flame className="h-3 w-3 text-[#F59E0B]" aria-hidden="true" />
+          <div className="flex items-center gap-1 text-[10px] font-bold uppercase leading-tight tracking-wider text-[#8E8EA0]">
+            <Flame className="h-3 w-3 shrink-0 text-[#F59E0B]" aria-hidden="true" />
             Streak
           </div>
           <div className="mt-1 text-xl font-extrabold tabular-nums text-[#F4F4F7]">
@@ -399,9 +399,9 @@ export function HomePage() {
           </div>
         </Link>
 
-        <div className="rounded-2xl border border-white/[0.08] bg-[#121217] p-3">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E8EA0]">
-            {weekOffset === 0 ? 'This Week' : 'In Week'}
+        <div className="flex flex-col justify-start rounded-2xl border border-white/[0.08] bg-[#121217] p-3">
+          <div className="text-[10px] font-bold uppercase leading-tight tracking-wider text-[#8E8EA0]">
+            {weekOffset === 0 ? 'Workouts This Week' : 'Workouts In Week'}
           </div>
           <div className="mt-1 text-xl font-extrabold tabular-nums text-[#3B82F6]">
             {weekWorkouts.length}
@@ -434,9 +434,9 @@ export function HomePage() {
             setEditingWeight(null);
             setWeightSheetOpen(true);
           }}
-          className="rounded-2xl border border-white/[0.08] bg-[#121217] p-3 text-left hover:bg-[#16161D] cursor-pointer transition-colors"
+          className="flex flex-col justify-start rounded-2xl border border-white/[0.08] bg-[#121217] p-3 text-left hover:bg-[#16161D] cursor-pointer transition-colors"
         >
-          <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E8EA0]">
+          <div className="text-[10px] font-bold uppercase leading-tight tracking-wider text-[#8E8EA0]">
             Bodyweight
           </div>
           <div className="mt-1 text-xl font-extrabold tabular-nums text-[#F4F4F7]">

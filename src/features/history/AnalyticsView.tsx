@@ -102,7 +102,7 @@ export function AnalyticsView({ completedWorkouts, settings }: AnalyticsViewProp
 
         <div className="rounded-2xl border border-white/[0.08] bg-[#121217] p-3.5">
           <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E8EA0]">
-            This Week
+            Workouts This Week
           </div>
           <div className="mt-1 text-xl font-extrabold tabular-nums text-[#3B82F6]">
             {streakStats.weeklyCompleted}
